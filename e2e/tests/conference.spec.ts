@@ -29,11 +29,26 @@ test.describe.serial("conference call for papers", () => {
           registrationRule: { members: true },
           paperTrackId: track.id,
           paperDeadline: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+          paperFlow: { screening: false, finalVersion: { enabled: true, days: 10 }, fee: { enabled: false, amount: null }, presentation: true, autoRegister: true },
         },
       }),
     );
     eventId = e.id;
     await ok(api.post(`${API}/v1/admin/events/${eventId}/status`, { headers: asTenant(adminToken), data: { status: "registration_open" } }));
+  });
+
+  test("the university admin approves the call from the queue", async ({ page }) => {
+    await page.goto(`${BACKOFFICE}/login`);
+    await page.getByRole("textbox", { name: "شماره موبایل یا ایمیل", exact: true }).fill(ADMIN.mobile);
+    await page.getByRole("textbox", { name: "رمز عبور", exact: true }).fill(ADMIN.password);
+    await page.getByRole("button", { name: "ورود", exact: true }).click();
+    await page.waitForURL((u) => !u.pathname.endsWith("/login"));
+    await page.goto(`${BACKOFFICE}/t/${TENANT}/paper-calls`);
+    await page.getByRole("link", { name: new RegExp(eventTitle) }).click();
+    await expect(page.getByText("در انتظار تأیید مدیر دانشگاه")).toBeVisible();
+    await page.getByRole("button", { name: "تأیید فراخوان" }).click();
+    await page.getByRole("button", { name: "تأیید", exact: true }).click();
+    await expect(page.getByText("فراخوان تأیید شده است")).toBeVisible();
   });
   test.afterAll(() => api.dispose());
 
@@ -73,5 +88,26 @@ test.describe.serial("conference call for papers", () => {
     await page.getByRole("link", { name: /مقاله‌های ارسالی \(۱\)/ }).click();
     await expect(page.getByRole("link", { name: paperTitle })).toBeVisible();
     await expect(page.getByText(`همایش «${eventTitle}»`)).toBeVisible();
+  });
+
+  test("after acceptance the author uploads the final version and the paper is confirmed", async ({ page }) => {
+    const list = await ok<{ items: { id: string }[] }>(api.get(`${API}/v1/admin/papers?eventId=${eventId}`, { headers: asTenant(adminToken) }));
+    const paperId = list.items[0]!.id;
+    await ok(api.post(`${API}/v1/admin/papers/${paperId}/decision`, { headers: asTenant(adminToken), data: { decision: "accept", presentation: "poster" } }));
+
+    await page.goto(`${WEB}/${TENANT}/login`);
+    await page.getByRole("textbox", { name: "شماره موبایل یا ایمیل", exact: true }).fill(author.mobile);
+    await page.getByRole("textbox", { name: "رمز عبور", exact: true }).fill(author.password);
+    await page.getByRole("button", { name: "ورود", exact: true }).click();
+    await page.waitForURL((u) => !u.pathname.endsWith("/login"));
+    await page.goto(`${WEB}/${TENANT}/papers/${paperId}`);
+    await expect(page.getByText("نوع ارائه: پوستر")).toBeVisible();
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Camera ready");
+    await page.locator('input[type="file"]').setInputFiles({ name: "final.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+    await expect(page.getByText("final.pdf")).toBeVisible();
+    await page.getByRole("button", { name: "ارسال نسخه نهایی" }).click();
+    await expect(page.getByText("همه مراحل انجام شد و مقاله شما در همایش قطعی است.")).toBeVisible();
+    await expect(page.getByText("در رویداد هم ثبت‌نام شدید")).toBeVisible();
   });
 });
