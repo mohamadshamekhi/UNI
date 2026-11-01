@@ -48,3 +48,15 @@ roles). Seeing the event, registering and submitting a paper stay three separate
 paper is an ordinary paper with `event_id`: it always uses the event's track (and so its review mode),
 and the deadline is checked on create and on submit. Papers are reviewed inside the organising
 university, so only its members can submit; guests from other universities can see and register.
+
+### Call approval and conference flow (requested 2026-11)
+
+- The organiser proposes a call (track, deadline, who may submit, flow); it is **pending** until a
+  university admin (`event.approve_call`) approves or rejects it with a note. Only approved calls take
+  papers. Once papers exist, track, rule and flow are locked (the deadline can still move); before
+  that, changing them sends the call back to pending.
+- Flow per event (`paper_flow`): initial screening on/off; after acceptance, in order: final version
+  upload (with a deadline), paper fee (versioned tariff `paper:<event id>`, paid through the payment
+  module), presentation type chosen with the decision (oral / poster / print only), automatic
+  registration in the event. Each step is optional; `papers.conference_stage` tracks
+  `awaiting_final → awaiting_payment → confirmed`.

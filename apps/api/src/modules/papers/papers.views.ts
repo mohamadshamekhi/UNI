@@ -68,7 +68,7 @@ export class PaperViews {
         view: 'author' as const,
         ...this.base(p),
         trackName: track!.nameFa,
-        conference: await this.conference(tx, p.eventId),
+        conference: await this.conference(tx, p),
         coAuthors: p.coAuthors,
         conflicts: p.conflicts,
         canWithdraw: !FINAL.includes(p.status),
@@ -205,7 +205,7 @@ export class PaperViews {
         ...this.base(p),
         submittedAt: p.submittedAt,
         trackName: track!.nameFa,
-        conference: await this.conference(tx, p.eventId),
+        conference: await this.conference(tx, p),
         track: { maxRounds: track!.maxRounds, minReviewers: track!.minReviewers, reviewerDays: track!.reviewerDays },
         author: { membershipId: p.authorMembershipId, fullName: names.get(p.authorMembershipId) ?? null, memberNo: author?.memberNo ?? null },
         manager: p.managerMembershipId ? { membershipId: p.managerMembershipId, fullName: names.get(p.managerMembershipId) ?? null } : null,
@@ -248,11 +248,24 @@ export class PaperViews {
     });
   }
 
-  /** The conference (event) a paper was submitted to, if any (EVT-11). */
-  private async conference(tx: Executor, eventId: string | null) {
-    if (!eventId) return null;
-    const r = (await tx.execute<{ id: string; title: string }>(sql`select id, title from events where id = ${eventId}`)).rows[0];
-    return r ?? null;
+  /** The conference (event) a paper was submitted to, with its post-acceptance steps (EVT-11). */
+  private async conference(tx: Executor, p: PaperRow) {
+    if (!p.eventId) return null;
+    const r = (await tx.execute<{ id: string; title: string; paper_flow: unknown }>(sql`select id, title, paper_flow from events where id = ${p.eventId}`)).rows[0];
+    if (!r) return null;
+    const final = p.finalFileId ? (await tx.select({ id: fileObjects.id, name: fileObjects.originalName, sizeBytes: fileObjects.sizeBytes }).from(fileObjects).where(eq(fileObjects.id, p.finalFileId)))[0] ?? null : null;
+    return {
+      id: r.id,
+      title: r.title,
+      flow: r.paper_flow,
+      stage: p.conferenceStage,
+      presentation: p.presentation,
+      finalDueAt: p.finalDueAt,
+      finalSubmittedAt: p.finalSubmittedAt,
+      finalFile: final,
+      feeRequestId: p.feeRequestId,
+      registered: !!p.conferenceRegistrationId,
+    };
   }
 }
 

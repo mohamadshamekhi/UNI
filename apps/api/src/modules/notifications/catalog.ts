@@ -4,7 +4,7 @@ import type { NotificationChannel } from '../../database/schema.js';
 // default, the variables a template may use and the default Persian texts. Tenants override
 // rules and templates in the database; the catalog itself only changes with the code.
 
-export type Recipient = 'user' | 'applicant' | 'assignee' | 'author' | 'reviewer' | 'managers' | 'released_reviewers' | 'audience' | 'channel_approvers' | 'registrant' | 'registrants' | 'payer' | 'finance';
+export type Recipient = 'user' | 'applicant' | 'assignee' | 'author' | 'reviewer' | 'managers' | 'released_reviewers' | 'audience' | 'channel_approvers' | 'registrant' | 'registrants' | 'payer' | 'finance' | 'call_approvers' | 'organizer';
 
 export interface VarDef {
   label: string;
@@ -98,6 +98,23 @@ export const CATALOG = {
     // NWS-13: in-app only by default (SMS to a whole audience is costly)
     rules: [{ recipient: 'audience', channels: ['inapp'] }],
     templates: { inapp: { subject: 'خبر تازه: {{postTitle}}', body: 'خبر «{{postTitle}}» در {{channelName}} منتشر شد.' } },
+  },
+  'event.call.pending': {
+    label: 'فراخوان مقاله در انتظار تأیید',
+    critical: false,
+    vars: eventVars,
+    rules: [{ recipient: 'call_approvers', channels: ['inapp'] }],
+    templates: { inapp: { subject: 'فراخوان مقاله برای تأیید: {{eventTitle}}', body: 'فراخوان مقاله رویداد «{{eventTitle}}» برای تأیید ارسال شده است؛ روند داوری و مراحل آن را بررسی کنید.' } },
+  },
+  'event.call.decided': {
+    label: 'نتیجه بررسی فراخوان مقاله',
+    critical: false,
+    vars: eventVars,
+    rules: [{ recipient: 'organizer', channels: ['inapp', 'sms'] }],
+    templates: {
+      inapp: { subject: 'فراخوان مقاله {{statusLabel}}: {{eventTitle}}', body: 'فراخوان مقاله رویداد «{{eventTitle}}» {{statusLabel}}. {{reason}}' },
+      sms: { body: '{{tenantName}}: فراخوان مقاله رویداد «{{eventTitle}}» {{statusLabel}}.' },
+    },
   },
   'event.registered': {
     label: 'ثبت‌نام در رویداد',
@@ -247,6 +264,26 @@ export const CATALOG = {
     templates: {
       inapp: { subject: 'مقاله ثبت شد: {{trackingCode}}', body: 'مقاله «{{paperTitle}}» با شناسه پیگیری {{trackingCode}} ثبت شد و در صف بررسی اولیه است.' },
       sms: { body: '{{tenantName}}: مقاله شما با شناسه پیگیری {{trackingCode}} ثبت شد.' },
+    },
+  },
+  'paper.final_requested': {
+    label: 'درخواست نسخه نهایی مقاله همایش',
+    critical: false,
+    vars: paperVars,
+    rules: [{ recipient: 'author', channels: ['inapp', 'sms'] }],
+    templates: {
+      inapp: { subject: 'نسخه نهایی مقاله {{trackingCode}}', body: 'مقاله «{{paperTitle}}» پذیرفته شد؛ نسخه نهایی آماده چاپ را بارگذاری کنید.' },
+      sms: { body: '{{tenantName}}: مقاله {{trackingCode}} پذیرفته شد؛ نسخه نهایی را در سامانه بارگذاری کنید.' },
+    },
+  },
+  'paper.confirmed': {
+    label: 'قطعی شدن مقاله در همایش',
+    critical: false,
+    vars: paperVars,
+    rules: [{ recipient: 'author', channels: ['inapp', 'sms'] }],
+    templates: {
+      inapp: { subject: 'مقاله در همایش قطعی شد: {{trackingCode}}', body: 'همه مراحل مقاله «{{paperTitle}}» انجام شد و حضور آن در همایش قطعی است.' },
+      sms: { body: '{{tenantName}}: مقاله {{trackingCode}} در همایش قطعی شد.' },
     },
   },
   'paper.review.invited': {

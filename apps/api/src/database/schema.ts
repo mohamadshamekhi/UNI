@@ -524,6 +524,13 @@ export const papers = pgTable('papers', {
   tenantId: uuid('tenant_id').notNull(),
   trackId: uuid('track_id').notNull(),
   eventId: uuid('event_id'),
+  conferenceStage: text('conference_stage').$type<ConferenceStage | null>(),
+  presentation: text('presentation').$type<Presentation | null>(),
+  finalFileId: uuid('final_file_id'),
+  finalDueAt: ts('final_due_at'),
+  finalSubmittedAt: ts('final_submitted_at'),
+  feeRequestId: uuid('fee_request_id'),
+  conferenceRegistrationId: uuid('conference_registration_id'),
   trackingCode: text('tracking_code'),
   authorMembershipId: uuid('author_membership_id').notNull(),
   managerMembershipId: uuid('manager_membership_id'),
@@ -717,6 +724,18 @@ export interface RegistrationRule {
   authenticated?: boolean;
 }
 
+export type PaperCallStatus = 'none' | 'pending' | 'approved' | 'rejected';
+/** What happens to a conference paper (EVT-11 flow); every step is optional. */
+export interface PaperFlow {
+  screening: boolean;
+  finalVersion: { enabled: boolean; days: number };
+  fee: { enabled: boolean; amount: number | null };
+  presentation: boolean;
+  autoRegister: boolean;
+}
+export type ConferenceStage = 'awaiting_final' | 'awaiting_payment' | 'confirmed';
+export type Presentation = 'oral' | 'poster' | 'print';
+
 export const events = pgTable('events', {
   id: id(),
   tenantId: uuid('tenant_id').notNull(),
@@ -746,6 +765,11 @@ export const events = pgTable('events', {
   paperDeadline: ts('paper_deadline'),
   /** who may submit a paper (members / units / roles of the organising tenant); null = any member */
   paperRule: jsonb('paper_rule').$type<RegistrationRule | null>(),
+  paperCallStatus: text('paper_call_status').$type<PaperCallStatus>().notNull().default('none'),
+  paperCallNote: text('paper_call_note'),
+  paperCallDecidedBy: uuid('paper_call_decided_by'),
+  paperCallDecidedAt: ts('paper_call_decided_at'),
+  paperFlow: jsonb('paper_flow').$type<PaperFlow | null>(),
   newsPostId: uuid('news_post_id'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),
@@ -773,7 +797,7 @@ export const eventRegistrations = pgTable('event_registrations', {
 
 export type PaymentStatus = 'created' | 'pending' | 'succeeded' | 'failed' | 'cancelled' | 'review' | 'refunded';
 export type TransactionStatus = 'started' | 'succeeded' | 'failed' | 'unknown' | 'cancelled';
-export type PaymentRefType = 'case' | 'event_registration' | 'manual';
+export type PaymentRefType = 'case' | 'event_registration' | 'paper' | 'manual';
 
 const rial = (name: string) => bigint(name, { mode: 'number' });
 

@@ -21,7 +21,7 @@ import type { Response } from 'express';
 import { Public, TenantScoped } from '../../common/auth/decorators.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { PageQuery, ReasonBody } from '../../common/http/dto.js';
-import type { Audience, EventStatus, NewsStatus, RegistrationRule } from '../../database/schema.js';
+import type { Audience, EventStatus, NewsStatus, PaperFlow, RegistrationRule } from '../../database/schema.js';
 import { FilesService } from '../files/files.service.js';
 import { EventsService } from './events.service.js';
 import { NewsService, type ChannelRole } from './news.service.js';
@@ -130,6 +130,7 @@ class EventBody {
   @IsOptional() @IsUUID() paperTrackId?: string | null;
   @IsOptional() @IsDateString() paperDeadline?: string | null;
   @IsOptional() @IsObject() paperRule?: RegistrationRule | null;
+  @IsOptional() @IsObject() paperFlow?: PaperFlow | null;
 }
 
 class EventPatch {
@@ -157,6 +158,7 @@ class EventPatch {
   @IsOptional() @IsUUID() paperTrackId?: string | null;
   @IsOptional() @IsDateString() paperDeadline?: string | null;
   @IsOptional() @IsObject() paperRule?: RegistrationRule | null;
+  @IsOptional() @IsObject() paperFlow?: PaperFlow | null;
 }
 
 class EventStatusBody {
@@ -174,6 +176,11 @@ class RegisterBody {
 
 class DecideBody {
   @IsBoolean() approve: boolean;
+}
+
+class CallDecisionBody {
+  @IsBoolean() approve: boolean;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
 
 class AttendanceBody {
@@ -402,6 +409,23 @@ export class EventsAdminController {
   @Get('events')
   list() {
     return this.events.manageList();
+  }
+
+  @Get('event-paper-calls')
+  pendingCalls() {
+    return this.events.pendingCalls();
+  }
+
+  @Post('events/:id/paper-call')
+  @HttpCode(200)
+  decideCall(@Param('id', ParseUUIDPipe) id: string, @Body() body: CallDecisionBody) {
+    return this.events.decideCall(id, body.approve, body.note);
+  }
+
+  @Post('events/:id/paper-call/resubmit')
+  @HttpCode(200)
+  resubmitCall(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.resubmitCall(id);
   }
 
   @Get('event-partner-tenants')

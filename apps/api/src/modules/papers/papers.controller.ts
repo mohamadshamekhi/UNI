@@ -24,7 +24,7 @@ import { Public, TenantScoped } from '../../common/auth/decorators.js';
 import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { PageQuery, ReasonBody } from '../../common/http/dto.js';
-import type { PaperStatus, Recommendation, ReviewMode } from '../../database/schema.js';
+import type { PaperStatus, Presentation, Recommendation, ReviewMode } from '../../database/schema.js';
 import { FilesService } from '../files/files.service.js';
 import { GuestGuard, GuestsService } from './guests.service.js';
 import { PapersService, type Decision, type ScreenDecision } from './papers.service.js';
@@ -107,6 +107,12 @@ class DecisionBody {
   @IsIn(['accept', 'accept_conditional', 'reject', 'minor_revision', 'major_revision']) decision: Decision;
   @IsOptional() @IsString() @MaxLength(5000) note?: string;
   @IsOptional() @IsInt() @Min(1) @Max(180) revisionDays?: number;
+  /** conference papers whose flow assigns a presentation type */
+  @IsOptional() @IsIn(['oral', 'poster', 'print']) presentation?: Presentation;
+}
+
+class FinalBody {
+  @IsUUID() fileId: string;
 }
 
 class RespondBody {
@@ -196,6 +202,19 @@ export class PapersController {
   async submit(@Param('id', ParseUUIDPipe) id: string, @Body() body: SubmitBody) {
     await this.papers.submit(id, body.manuscriptFileId);
     return this.views.author(id);
+  }
+
+  @Post('papers/:id/final')
+  @HttpCode(200)
+  async final(@Param('id', ParseUUIDPipe) id: string, @Body() body: FinalBody) {
+    await this.papers.submitFinal(id, body.fileId);
+    return this.views.author(id);
+  }
+
+  @Post('papers/:id/fee')
+  @HttpCode(200)
+  fee(@Param('id', ParseUUIDPipe) id: string) {
+    return this.papers.payFee(id);
   }
 
   @Post('papers/:id/revision')
