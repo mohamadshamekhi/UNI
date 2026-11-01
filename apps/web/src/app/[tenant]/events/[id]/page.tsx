@@ -159,6 +159,20 @@ export default function EventPage() {
                   داوری {e.callForPapers.reviewMode ? REVIEW_MODE[e.callForPapers.reviewMode].label : ""}
                   {e.callForPapers.deadline && <> · مهلت ارسال {fmtDateTime(e.callForPapers.deadline)}</>}
                 </p>
+                {e.callForPapers.flow && (
+                  <ol aria-label="مراحل مقاله" className="mt-2 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
+                    {[
+                      ...(e.callForPapers.flow.screening ? ["بررسی اولیه"] : []),
+                      "داوری",
+                      ...(e.callForPapers.flow.presentation ? ["تعیین نوع ارائه"] : []),
+                      ...(e.callForPapers.flow.finalVersion.enabled ? ["نسخه نهایی"] : []),
+                      ...(e.callForPapers.flow.fee.enabled ? [`هزینه ${fmtRial(e.callForPapers.flow.fee.amount)}`] : []),
+                      ...(e.callForPapers.flow.autoRegister ? ["ثبت‌نام خودکار در رویداد"] : []),
+                    ].map((x) => (
+                      <li key={x} className="rounded-full bg-muted px-2.5 py-1">{x}</li>
+                    ))}
+                  </ol>
+                )}
                 {!e.callForPapers.open ? (
                   <p className="mt-2 text-sm text-muted-foreground">مهلت ارسال مقاله گذشته است.</p>
                 ) : !session.data ? (

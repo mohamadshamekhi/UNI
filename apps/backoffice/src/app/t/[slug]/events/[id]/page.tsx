@@ -20,7 +20,8 @@ import { DateTimeInput } from "@/components/news/date-time";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 import { FormBuilder } from "@/components/workflow/step-editor";
-import { useSlug, useUnits } from "@/lib/hooks";
+import { useCan, useSlug, useUnits } from "@/lib/hooks";
+import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/components/events/paper-call";
 
 interface EventRow {
   id: string;
@@ -48,6 +49,9 @@ interface EventRow {
   paperTrackId: string | null;
   paperDeadline: string | null;
   paperRule: RegistrationRule | null;
+  paperFlow: PaperFlow | null;
+  paperCallStatus?: "none" | "pending" | "approved" | "rejected";
+  paperCallNote?: string | null;
   submittedPapers?: number;
   counts: Partial<Record<RegistrationStatus, number>>;
 }
@@ -93,6 +97,7 @@ const blank = (): Omit<EventRow, "id" | "status" | "counts"> => {
     paperTrackId: null,
     paperDeadline: null,
     paperRule: null,
+    paperFlow: null,
   };
 };
 
@@ -165,6 +170,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       paperTrackId: v.paperTrackId,
       paperDeadline: v.paperTrackId ? v.paperDeadline : null,
       paperRule: v.paperTrackId ? v.paperRule : null,
+      paperFlow: v.paperTrackId ? (v.paperFlow ?? DEFAULT_FLOW) : null,
     };
     try {
       if (!event) {
@@ -359,6 +365,8 @@ function EventEditor({ event }: { event?: EventRow }) {
           </Card>
 
           <Card title="فراخوان مقاله" className="xl:col-span-2">
+            {event?.paperTrackId && <CallStatus event={event} />}
+            {!!event?.submittedPapers && <p className="mb-4 text-sm text-muted-foreground">برای این فراخوان مقاله ارسال شده است؛ روند، شرایط و مراحل قفل‌اند و فقط مهلت قابل تغییر است.</p>}
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="روند داوری مقاله‌ها" hint="خالی یعنی این رویداد مقاله نمی‌پذیرد. حالت داوری از همین روند می‌آید.">
                 {(p) => (
@@ -408,6 +416,10 @@ function EventEditor({ event }: { event?: EventRow }) {
                   );
                 })}
               </div>
+            )}
+            {v.paperTrackId && <FlowEditor value={v.paperFlow ?? DEFAULT_FLOW} onChange={(paperFlow) => set({ paperFlow })} />}
+            {v.paperTrackId && event?.paperCallStatus !== "pending" && (
+              <p className="mt-3 text-xs text-muted-foreground">پس از ذخیره، تغییر روند، شرایط یا مراحل فراخوان دوباره برای تأیید مدیر دانشگاه فرستاده می‌شود.</p>
             )}
             {event?.paperTrackId && (
               <Link href={`/t/${slug}/papers?event=${event.id}`} className="mt-4 inline-flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted/60">

@@ -14,6 +14,7 @@ import { ReasonDialog } from "@uni/shared/ui/dialog";
 import { Field, Textarea } from "@uni/shared/ui/field";
 import { QueryView } from "@uni/shared/ui/states";
 import type { AuthorPaper, CaseAttachment } from "@uni/shared/types";
+import { ConferenceSteps } from "@/components/paper/conference-steps";
 import { ManuscriptUpload } from "@/components/paper/manuscript-upload";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop } from "@/components/site/sections";
@@ -70,6 +71,8 @@ function PaperInner() {
                   {p.status === "revision_requested" && p.revisionDueAt && <> · مهلت ارسال نسخه اصلاح‌شده: {fmtDate(p.revisionDueAt)}</>}
                 </p>
               </section>
+
+              {p.conference?.stage && <ConferenceSteps tenant={slug} paperId={p.id} c={p.conference} onChange={refresh} />}
 
               {p.decisionNote && (
                 <section className="rounded-3xl border border-border bg-card p-6">

@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtDate, fmtDateTime, toFaDigits } from "@uni/shared/format";
-import { COI, DEGREE, PAPER_EVENT, PAPER_STATUS, RECOMMENDATION, REVIEW_MODE, REVIEW_STATUS, SCORE_CRITERIA } from "@uni/shared/labels";
+import { COI, CONFERENCE_STAGE, DEGREE, PAPER_EVENT, PRESENTATION, PAPER_STATUS, RECOMMENDATION, REVIEW_MODE, REVIEW_STATUS, SCORE_CRITERIA } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { AttachmentList, Timeline } from "@uni/shared/ui/case";
@@ -45,7 +45,25 @@ function Detail({ p }: { p: ManagerPaper }) {
   const reviewing = ["under_review", "revised", "reviews_done"].includes(p.status);
   return (
     <>
-      <PageHeader eyebrow={`${p.trackingCode} · ${p.trackName} · داوری ${REVIEW_MODE[p.reviewMode].label}`} title={p.title} actions={<Badge tone={st.tone}>{st.label}</Badge>} />
+      <PageHeader
+        eyebrow={`${p.trackingCode} · ${p.conference ? `همایش «${p.conference.title}»` : p.trackName} · داوری ${REVIEW_MODE[p.reviewMode].label}`}
+        title={p.title}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Badge tone={st.tone}>{st.label}</Badge>
+            {p.conference?.stage && <Badge tone={CONFERENCE_STAGE[p.conference.stage]!.tone}>{CONFERENCE_STAGE[p.conference.stage]!.label}</Badge>}
+            {p.conference?.presentation && <Badge tone="info">{PRESENTATION[p.conference.presentation]}</Badge>}
+          </div>
+        }
+      />
+      {p.conference?.stage && (
+        <p role="status" className="mb-4 rounded-2xl bg-muted/60 p-4 text-sm leading-7">
+          {p.conference.stage === "awaiting_final" && "منتظر بارگذاری نسخه نهایی توسط نویسنده."}
+          {p.conference.stage === "awaiting_payment" && "نسخه نهایی رسیده است؛ منتظر پرداخت هزینه مقاله توسط نویسنده."}
+          {p.conference.stage === "confirmed" && `همه مراحل انجام شد و مقاله در همایش قطعی است${p.conference.registered ? "؛ نویسنده در رویداد ثبت‌نام شد" : ""}.`}
+          {p.conference.finalFile && <> نسخه نهایی: <span dir="ltr">{p.conference.finalFile.name}</span>.</>}
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
           {(p.status === "submitted" || p.status === "revised") && can("paper.screen") && <Screening p={p} />}
@@ -482,7 +500,9 @@ function DecisionPanel({ p, submitted }: { p: ManagerPaper; submitted: number })
   const [decision, setDecision] = useState("");
   const [note, setNote] = useState("");
   const [days, setDays] = useState("30");
+  const [presentation, setPresentation] = useState("");
   const [pending, setPending] = useState(false);
+  const needsPresentation = !!p.conference?.flow?.presentation && decision === "accept";
   const [error, setError] = useState<string | null>(null);
   const revise = decision === "minor_revision" || decision === "major_revision";
   const lastRound = p.round >= p.track.maxRounds;
@@ -505,6 +525,18 @@ function DecisionPanel({ p, submitted }: { p: ManagerPaper; submitted: number })
             </Select>
           )}
         </Field>
+        {needsPresentation && (
+          <Field label="نوع ارائه در همایش" required>
+            {(f) => (
+              <Select {...f} value={presentation} onChange={(e) => setPresentation(e.target.value)}>
+                <option value="">انتخاب کنید</option>
+                {Object.entries(PRESENTATION).map(([k, l]) => (
+                  <option key={k} value={k}>{l}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         {revise && <Field label="مهلت اصلاح (روز)">{(f) => <Input {...f} type="number" dir="ltr" min={1} max={180} value={days} onChange={(e) => setDays(e.target.value)} />}</Field>}
       </div>
       <Field label="یادداشت برای نویسنده" className="mt-4" hint="جمع‌بندی نظرها؛ نام داوران را ننویسید.">
@@ -513,13 +545,13 @@ function DecisionPanel({ p, submitted }: { p: ManagerPaper; submitted: number })
       {error && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
       <Button
         className="mt-4"
-        disabled={!decision}
+        disabled={!decision || (needsPresentation && !presentation)}
         loading={pending}
         onClick={async () => {
           setPending(true);
           setError(null);
           try {
-            await api(`/v1/admin/papers/${p.id}/decision`, { method: "POST", tenant: slug, body: { decision, note: note.trim() || undefined, revisionDays: revise ? Number(days) || 30 : undefined } });
+            await api(`/v1/admin/papers/${p.id}/decision`, { method: "POST", tenant: slug, body: { decision, note: note.trim() || undefined, revisionDays: revise ? Number(days) || 30 : undefined, presentation: needsPresentation ? presentation : undefined } });
             toast("تصمیم ثبت و به نویسنده اطلاع داده شد.");
             refresh();
           } catch (e) {

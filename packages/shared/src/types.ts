@@ -391,7 +391,7 @@ interface PaperBase {
   lockVersion: number;
   trackName: string;
   /** conference (event) the paper was submitted to (EVT-11) */
-  conference: { id: string; title: string } | null;
+  conference: ConferenceInfo | null;
   coAuthors: { fullName: string; membershipId?: string; affiliation?: string }[];
   conflicts: { membershipIds?: string[]; note?: string };
 }
@@ -544,6 +544,31 @@ export interface EventCard {
   host: { nameFa: string; slug: string } | null;
 }
 
+export type ConferenceStage = "awaiting_final" | "awaiting_payment" | "confirmed";
+export type Presentation = "oral" | "poster" | "print";
+
+export interface PaperFlow {
+  screening: boolean;
+  finalVersion: { enabled: boolean; days: number };
+  fee: { enabled: boolean; amount: number | null };
+  presentation: boolean;
+  autoRegister: boolean;
+}
+
+/** A conference paper's event and its steps after acceptance (EVT-11). */
+export interface ConferenceInfo {
+  id: string;
+  title: string;
+  flow: PaperFlow | null;
+  stage: ConferenceStage | null;
+  presentation: Presentation | null;
+  finalDueAt: string | null;
+  finalSubmittedAt: string | null;
+  finalFile: { id: string; name: string; sizeBytes: number } | null;
+  feeRequestId: string | null;
+  registered: boolean;
+}
+
 export interface CallForPapers {
   open: boolean;
   deadline: string | null;
@@ -552,6 +577,7 @@ export interface CallForPapers {
   eligible: boolean;
   /** papers stay with the organising university: guests from other universities cannot submit */
   ownMembersOnly: boolean;
+  flow: PaperFlow | null;
 }
 
 export interface EventDetail extends Omit<EventCard, "online" | "callForPapers"> {

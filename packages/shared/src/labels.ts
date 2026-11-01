@@ -270,3 +270,10 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: Tone }
   review: { label: "در انتظار بررسی مالی", tone: "warning" },
   refunded: { label: "بازپرداخت‌شده", tone: "neutral" },
 };
+
+export const PRESENTATION: Record<string, string> = { oral: "ارائه شفاهی", poster: "پوستر", print: "فقط چاپ در مجموعه مقالات" };
+export const CONFERENCE_STAGE: Record<string, { label: string; tone: Tone }> = {
+  awaiting_final: { label: "در انتظار نسخه نهایی", tone: "warning" },
+  awaiting_payment: { label: "در انتظار پرداخت هزینه", tone: "warning" },
+  confirmed: { label: "قطعی در همایش", tone: "success" },
+};
