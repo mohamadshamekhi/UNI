@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { as, createPlatformAdmin, createTenant, createUnit, login, registerStudent, startApp, type TenantFixture, type TestApp } from './helpers.js';
+import { as, createPlatformAdmin, createTenant, createUnit, login, nextMobile, otpFrom, PNG, registerStudent, startApp, uniq, type TenantFixture, type TestApp } from './helpers.js';
 
 describe('student registration → review → membership (section 6, scenario A)', () => {
   let t: TestApp;
@@ -90,6 +90,24 @@ describe('student registration → review → membership (section 6, scenario A)
     const s2 = await registerStudent(t, tf, facultyId);
     await t.http.post(`/v1/admin/memberships/${s2.membershipId}/reject`).set(as(token, tf.slug)).send({ reason: 'ناقص' }).expect(200);
     await t.http.post(`/v1/admin/memberships/${s.membershipId}/request-revision`).set(as(token, tf.slug)).send({ reason: 'x', fields: ['profile'] }).expect(403);
+  });
+
+  it('registers even when the browser still carries another user\'s session', async () => {
+    const mobile = nextMobile();
+    await t.http.post('/v1/auth/otp/request').set({ 'x-tenant': tf.slug }).send({ mobile, purpose: 'register' }).expect(202);
+    const { body: proof } = await t.http.post('/v1/auth/otp/verify').send({ mobile, purpose: 'register', code: otpFrom(t, mobile) }).expect(200);
+    const { body: file } = await t.http
+      .post('/v1/files')
+      .set({ ...as(tf.adminToken, tf.slug), 'x-mobile-proof': proof.proof })
+      .field('purpose', 'membership_document')
+      .attach('file', PNG, 'card.png')
+      .expect(201);
+    const { body } = await t.http
+      .post('/v1/registrations')
+      .set(as(tf.adminToken, tf.slug))
+      .send({ mobileProof: proof.proof, kind: 'student', unitId: facultyId, memberNo: uniq('s'), fullName: 'سارا احمدی', password: 'Student#Pass1', profile: { degree: 'msc' }, documentFileIds: [file.id], acceptTerms: true })
+      .expect(201);
+    expect(body.status).toBe('pending_review');
   });
 
   it('anonymous upload requires a mobile proof and rejects disguised files (FIL-03)', async () => {

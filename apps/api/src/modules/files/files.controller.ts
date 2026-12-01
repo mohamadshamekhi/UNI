@@ -50,13 +50,17 @@ export class FilesController {
     if (!isUploadPurpose(body.purpose) || body.purpose === 'paper_review_copy') throw new AppError('VALIDATION_FAILED', { field: 'purpose' });
     let owner: { ownerUserId?: string; uploadSubject?: string };
     if (body.purpose === 'branding_logo') await this.acl.assert('tenant.settings.edit');
-    if (ctx.userId) {
-      owner = { ownerUserId: ctx.userId };
-    } else {
-      const policy = UPLOAD_POLICIES[body.purpose];
-      if (!('allowProofUpload' in policy && policy.allowProofUpload)) throw new AppError('UNAUTHENTICATED');
+    const policy = UPLOAD_POLICIES[body.purpose];
+    const proofAllowed = 'allowProofUpload' in policy && policy.allowProofUpload;
+    // A mobile proof means "this file belongs to that registration", even if the browser also
+    // carries someone's session; otherwise registration could never link the file.
+    if (proofAllowed && (proof || !ctx.userId)) {
       const claims = this.tokens.verifyProof(proof, ['register']);
       owner = { uploadSubject: this.files.uploadSubject(claims.sub) };
+    } else if (ctx.userId) {
+      owner = { ownerUserId: ctx.userId };
+    } else {
+      throw new AppError('UNAUTHENTICATED');
     }
     const row = await this.files.upload({
       purpose: body.purpose,
