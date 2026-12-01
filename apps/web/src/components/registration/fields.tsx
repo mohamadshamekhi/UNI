@@ -7,6 +7,7 @@ import { Field, Input, Select } from "@uni/shared/ui/field";
 import { FileText, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import type { PublicUnit } from "@/lib/tenant";
+import { ACADEMIC_RANK as RANKS, DEGREE as DEGREES } from "@uni/shared/labels";
 
 export type Kind = "student" | "faculty";
 
@@ -18,9 +19,6 @@ export interface ProfileValues {
 }
 
 export const EMPTY_PROFILE: ProfileValues = { degree: "", field: "", entryYear: "", academicRank: "" };
-
-export const DEGREES: Record<string, string> = { bsc: "کارشناسی", msc: "کارشناسی ارشد", phd: "دکتری", other: "سایر" };
-export const RANKS: Record<string, string> = { instructor: "مربی", assistant: "استادیار", associate: "دانشیار", full: "استاد تمام" };
 
 /** Faculty first, then an optional department/field under it (section 6, step 2). */
 export function UnitPicker({

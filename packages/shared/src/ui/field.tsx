@@ -49,15 +49,22 @@ export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => (
   <textarea className={clsx(control, "min-h-24 py-2", className)} {...p} />
 );
 
-export function Checkbox({ label, description, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string; description?: string }) {
+export function Checkbox({ label, description, error, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string; description?: string; error?: string }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-2">
-      <input id={id} type="checkbox" className="mt-1 size-4 cursor-pointer accent-[var(--primary)]" {...p} />
-      <label htmlFor={id} className="cursor-pointer text-sm">
-        <span>{label}</span>
-        {description && <span className="block text-xs text-muted-foreground">{description}</span>}
-      </label>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-start gap-2">
+        <input id={id} type="checkbox" className="mt-1 size-4 cursor-pointer accent-[var(--primary)]" aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} {...p} />
+        <label htmlFor={id} className="cursor-pointer text-sm">
+          <span>{label}</span>
+          {description && <span className="block text-xs text-muted-foreground">{description}</span>}
+        </label>
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="ms-6 text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

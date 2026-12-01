@@ -187,6 +187,7 @@ function EditCard({ tenant: t, onSaved }: { tenant: Tenant; onSaved: () => void 
 
 function AddAdminDialog({ open, onClose, tenantId }: { open: boolean; onClose: () => void; tenantId: string }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const [mobile, setMobile] = useState("");
   const [fullName, setFullName] = useState("");
   return (
@@ -197,6 +198,8 @@ function AddAdminDialog({ open, onClose, tenantId }: { open: boolean; onClose: (
       submitLabel="معرفی"
       onSubmit={async () => {
         await api(`/v1/platform/tenants/${tenantId}/admins`, { method: "POST", body: { mobile, fullName } });
+        // the admins card and member counts live in the overview
+        await qc.invalidateQueries({ queryKey: ["platform-tenant-overview", tenantId] });
         toast("مدیر دانشگاه معرفی شد؛ رمز خود را از «فراموشی رمز» تعیین می‌کند.");
         setMobile("");
         setFullName("");

@@ -142,7 +142,8 @@ export const THESIS_STATUS: Record<ThesisStatus, { label: string; tone: Tone }> 
   cancelled: { label: "لغوشده", tone: "neutral" },
 };
 
-export const DEGREE: Record<string, string> = { bsc: "کارشناسی", msc: "کارشناسی ارشد", phd: "دکتری" };
+export const DEGREE: Record<string, string> = { bsc: "کارشناسی", msc: "کارشناسی ارشد", phd: "دکتری", other: "سایر" };
+export const ACADEMIC_RANK: Record<string, string> = { instructor: "مربی", assistant: "استادیار", associate: "دانشیار", full: "استاد تمام" };
 export const MY_ROLE: Record<string, string> = { advisor: "استاد راهنما", co_advisor: "استاد مشاور", reviewer: "داور" };
 
 export const PAPER_STATUS: Record<PaperStatus, { label: string; tone: Tone }> = {
