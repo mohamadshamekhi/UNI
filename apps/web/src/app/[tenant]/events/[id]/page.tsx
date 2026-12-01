@@ -22,7 +22,13 @@ export default function EventPage() {
   const session = useSession();
   const qc = useQueryClient();
   const router = useRouter();
-  const q = useQuery({ queryKey: ["event", slug, id], queryFn: () => api<EventDetail>(`/v1/events/${id}`, { tenant: slug, public: true }) });
+  // eligibility and "mine" depend on who is signed in, so the cache is per user and waits for the session
+  const viewer = session.data?.id ?? "anon";
+  const q = useQuery({
+    queryKey: ["event", slug, id, viewer],
+    queryFn: () => api<EventDetail>(`/v1/events/${id}`, { tenant: slug, public: true }),
+    enabled: !session.isPending,
+  });
   const [values, setValues] = useState<FormValues>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +135,8 @@ export default function EventPage() {
               </div>
             ) : !e.registration.open ? (
               <p className="mt-3 text-sm leading-7 text-muted-foreground">{e.status === "cancelled" ? "این رویداد لغو شده است." : "ثبت‌نام این رویداد در حال حاضر باز نیست."}</p>
+            ) : session.isPending ? (
+              <div aria-hidden className="mt-3 h-11 animate-pulse rounded-full bg-muted" />
             ) : !session.data ? (
               <div className="mt-3 flex flex-col gap-3">
                 <p className="text-sm leading-7 text-muted-foreground">برای ثبت‌نام وارد حساب خود شوید.</p>
@@ -161,6 +169,8 @@ export default function EventPage() {
                 </p>
                 {!e.callForPapers.open ? (
                   <p className="mt-2 text-sm text-muted-foreground">مهلت ارسال مقاله گذشته است.</p>
+                ) : session.isPending ? (
+                  <div aria-hidden className="mt-3 h-11 animate-pulse rounded-full bg-muted" />
                 ) : !session.data ? (
                   <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold hover:bg-muted">
                     ورود برای ارسال مقاله
