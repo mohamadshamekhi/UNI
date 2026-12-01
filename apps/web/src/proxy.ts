@@ -19,7 +19,7 @@ export function proxy(req: NextRequest) {
   const m = url.pathname.match(/^\/([a-z0-9-]{1,40})\/me(\/|$)/);
   if (m && !req.cookies.has("uni_rt")) {
     const login = new URL(`/${m[1]}/login`, req.url);
-    login.searchParams.set("next", url.pathname);
+    login.searchParams.set("next", url.pathname + url.search);
     return NextResponse.redirect(login);
   }
   return NextResponse.next();

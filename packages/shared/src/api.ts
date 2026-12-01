@@ -15,7 +15,7 @@ export class ApiError extends Error {
 /** What to do when the session is gone; each app points it at its own login page. */
 let onUnauthorized: () => void = () => {
   if (!window.location.pathname.startsWith("/login")) {
-    window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }
 };
 export function setUnauthorizedHandler(fn: () => void) {
