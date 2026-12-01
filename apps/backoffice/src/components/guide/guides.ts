@@ -1,36 +1,10 @@
+import type { Guide } from "@uni/shared/ui/guide";
+
 /**
  * In-panel guides. Each step points at an element marked `data-guide="<target>"` on a page of the
  * tenant panel; paths are relative to /t/<slug>. To add a guide, append it here and mark its
- * targets — the engine (guide.tsx) handles showing, moving across pages and remembering progress.
+ * targets — the shared engine (@uni/shared/ui/guide) shows it, follows pages and remembers progress.
  */
-export interface GuideStep {
-  /** Page this step lives on, matched against the path after /t/<slug>. */
-  page: RegExp;
-  /** Where "next"/"continue" can navigate to reach this step; omit for pages with ids (e.g. an event). */
-  href?: string;
-  /** `data-guide` value to highlight; without it the step is shown on its own. */
-  target?: string;
-  title: string;
-  body: string;
-  /** A side link, opened in a new tab so the half-filled form stays as it is. */
-  link?: { href: string; label: string };
-  /** The user moves on by doing this (e.g. saving); replaces the "next" button. */
-  action?: string;
-  /** Skip the step when its target is not on the page (e.g. a section that depends on settings). */
-  optional?: boolean;
-}
-
-export interface Guide {
-  id: string;
-  title: string;
-  summary: string;
-  /** Permission needed to see the guide at all. */
-  requires?: string;
-  /** First-time visitors of this page are offered the guide. */
-  offerOn?: RegExp;
-  steps: GuideStep[];
-}
-
 const EVENTS = /^\/events$/;
 const NEW_EVENT = /^\/events\/new$/;
 const EVENT = /^\/events\/(?!new$)[^/]+$/;

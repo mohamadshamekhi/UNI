@@ -7,7 +7,8 @@ import { ArrowRight, BarChart3, FileCheck2, BellRing, CalendarRange, Newspaper, 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NotificationBell } from "@uni/shared/ui/notifications";
-import { GuideMenu, GuideProvider } from "@/components/guide/guide";
+import { GuideMenu, GuideProvider } from "@uni/shared/ui/guide";
+import { GUIDES } from "@/components/guide/guides";
 import { AppShell, type NavItem } from "@/components/shell/app-shell";
 import { useMe, usePermissions, useSlug } from "@/lib/hooks";
 
@@ -53,7 +54,7 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
 
   const denied = perms.error instanceof ApiError && perms.error.code === "MEMBERSHIP_REQUIRED";
   return (
-    <GuideProvider slug={slug} userId={me.data?.id} can={(code) => !denied && has(code)}>
+    <GuideProvider base={base} userKey={me.data?.id} guides={denied ? [] : GUIDES.filter((g) => !g.requires || has(g.requires))}>
       <AppShell
         title={tenant.data?.nameFa ?? "…"}
         subtitle="پنل مدیریت دانشگاه"

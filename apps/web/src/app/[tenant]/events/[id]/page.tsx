@@ -89,7 +89,7 @@ export default function EventPage() {
               <h1 className="text-2xl font-black leading-[1.6] sm:text-3xl">{e.title}</h1>
               {e.organizer && <p className="text-muted-foreground">برگزارکننده: {e.organizer}</p>}
             </header>
-            <dl className="grid gap-3 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2">
+            <dl data-guide="event-info" className="grid gap-3 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2">
               <Info icon={CalendarDays} label="زمان">
                 {fmtDateTime(e.startsAt)} تا {fmtDateTime(e.endsAt)}
               </Info>
@@ -106,7 +106,7 @@ export default function EventPage() {
             {e.descriptionHtml && <div className="rich" dangerouslySetInnerHTML={{ __html: e.descriptionHtml }} />}
           </article>
 
-          <aside aria-labelledby="reg" className="h-fit rounded-3xl border border-border bg-card p-5 lg:sticky lg:top-24">
+          <aside aria-labelledby="reg" data-guide="event-register" className="h-fit rounded-3xl border border-border bg-card p-5 lg:sticky lg:top-24">
             <h2 id="reg" className="text-lg font-bold">ثبت‌نام</h2>
             {e.mine && e.mine.status !== "cancelled" ? (
               <div className="mt-4 flex flex-col gap-3">
@@ -158,7 +158,7 @@ export default function EventPage() {
             )}
             {error && e.mine && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
             {e.callForPapers && (
-              <section aria-labelledby="cfp" className="mt-5 border-t border-border pt-5">
+              <section aria-labelledby="cfp" data-guide="event-cfp" className="mt-5 border-t border-border pt-5">
                 <h2 id="cfp" className="flex items-center gap-2 text-lg font-bold">
                   <FileText aria-hidden className="size-5 text-primary" />
                   فراخوان مقاله

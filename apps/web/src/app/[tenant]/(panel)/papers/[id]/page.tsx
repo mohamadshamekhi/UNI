@@ -51,7 +51,7 @@ function PaperInner() {
                   مقاله ثبت شد. شناسه پیگیری: <span dir="ltr" className="font-mono font-bold">{p.trackingCode}</span>
                 </p>
               )}
-              <section className="hero-band enter relative isolate overflow-hidden rounded-[2rem] px-6 py-8 sm:px-10 sm:py-10">
+              <section data-guide="paper-status" className="hero-band enter relative isolate overflow-hidden rounded-[2rem] px-6 py-8 sm:px-10 sm:py-10">
                 <HeroBackdrop />
                 <div className="flex flex-wrap items-start justify-between gap-5">
                   <div className="min-w-0">
@@ -72,7 +72,11 @@ function PaperInner() {
                 </p>
               </section>
 
-              {p.conference?.stage && <ConferenceSteps tenant={slug} paperId={p.id} c={p.conference} onChange={refresh} />}
+              {p.conference?.stage && (
+                <div data-guide="paper-steps">
+                  <ConferenceSteps tenant={slug} paperId={p.id} c={p.conference} onChange={refresh} />
+                </div>
+              )}
 
               {p.decisionNote && (
                 <section className="rounded-3xl border border-border bg-card p-6">

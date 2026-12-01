@@ -3,15 +3,48 @@
 import { CircleHelp, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { toFaDigits } from "@uni/shared/format";
-import { Button } from "@uni/shared/ui/button";
-import { GUIDES, type Guide, type GuideStep } from "./guides";
+import { toFaDigits } from "../format";
+import { Button } from "./button";
 
 /**
- * Guide engine: a non-blocking highlight plus a step card. The page stays usable underneath, so a
- * guide can walk someone through filling a real form. The step in progress survives navigation
- * (sessionStorage); "already seen" is remembered per user in this browser (localStorage).
+ * Guide engine shared by the portal and the panel: a non-blocking highlight plus a step card. The
+ * page stays usable underneath, so a guide can walk someone through filling a real form. Guides
+ * are data (each app keeps its own list); steps point at elements marked `data-guide="<target>"`
+ * and may span pages. The step in progress survives navigation (sessionStorage); "already seen" is
+ * remembered per user in this browser (localStorage).
  */
+
+export interface GuideStep {
+  /** Page this step lives on, matched against the path after the app's base (e.g. /t/<slug>). */
+  page: RegExp;
+  /** Where "next"/"continue" can navigate to reach this step; omit for pages with ids. */
+  href?: string;
+  /** `data-guide` value to highlight; without it the step is shown on its own. */
+  target?: string;
+  title: string;
+  body: string;
+  /** A side link, opened in a new tab so a half-filled form stays as it is. */
+  link?: { href: string; label: string };
+  /** The user moves on by doing this (e.g. saving); replaces the "next" button. */
+  action?: string;
+  /** Skip the step when its target is not on the page (e.g. a section that depends on settings). */
+  optional?: boolean;
+  /** With `optional`: a missing target ends the guide (nothing after it applies), e.g. no call for papers. */
+  finishIfMissing?: boolean;
+}
+
+export interface Guide {
+  id: string;
+  title: string;
+  summary: string;
+  /** Permission needed to see the guide (the app filters its list with it). */
+  requires?: string;
+  /** First-time visitors of this page are offered the guide. */
+  offerOn?: RegExp;
+  /** Wording of that first-time offer; defaults to the title and summary. */
+  offer?: { title: string; body: string; accept: string; decline: string };
+  steps: GuideStep[];
+}
 
 interface Active {
   id: string;
@@ -80,18 +113,20 @@ interface GuideApi {
 }
 const GuideContext = createContext<GuideApi>({ guides: [], start: () => {} });
 
-export function GuideProvider({ slug, userId, can, children }: { slug: string; userId?: string; can: (permission: string) => boolean; children: ReactNode }) {
+/**
+ * `base` is the path the guides' pages are relative to; `userKey` scopes "already seen" (pass a
+ * stable guest key for signed-out visitors, or undefined to offer nothing yet).
+ */
+export function GuideProvider({ base, userKey, guides, children }: { base: string; userKey?: string; guides: Guide[]; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const base = `/t/${slug}`;
   const page = pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
-  const guides = GUIDES.filter((g) => !g.requires || can(g.requires));
 
   const [stored, setActive] = useStored<Active | null>("session", ACTIVE_KEY, null);
-  const [seen, setSeen] = useStored<Seen>("local", userId ? seenKey(userId) : null, NO_SEEN);
+  const [seen, setSeen] = useStored<Seen>("local", userKey ? seenKey(userKey) : null, NO_SEEN);
   const mark = (id: string, how: Seen[string]) => setSeen({ ...seen, [id]: how });
 
-  const guide = stored ? GUIDES.find((g) => g.id === stored.id) : undefined;
+  const guide = stored ? guides.find((g) => g.id === stored.id) : undefined;
   // follow the user across pages: the step is the one that belongs to the page they are on
   // (ahead of the saved one first, e.g. after "save" opens the new event), else the saved step
   const active = guide && stored ? { id: guide.id, step: resolveStep(guide, stored.step, page) } : null;
@@ -105,16 +140,16 @@ export function GuideProvider({ slug, userId, can, children }: { slug: string; u
   };
 
   const start = (id: string) => {
-    const g = GUIDES.find((x) => x.id === id);
+    const g = guides.find((x) => x.id === id);
     if (g) go(g, 0);
   };
 
-  const end = () => {
-    if (guide && active) mark(guide.id, active.step >= guide.steps.length - 1 ? "done" : "dismissed");
+  const end = (done = guide && active ? active.step >= guide.steps.length - 1 : false) => {
+    if (guide) mark(guide.id, done ? "done" : "dismissed");
     setActive(null);
   };
 
-  const offer = !active && userId ? guides.find((g) => g.offerOn?.test(page) && !seen[g.id]) : undefined;
+  const offer = !active && userKey ? guides.find((g) => g.offerOn?.test(page) && !seen[g.id]) : undefined;
 
   return (
     <GuideContext.Provider value={{ guides, start }}>
@@ -129,11 +164,14 @@ export function GuideProvider({ slug, userId, can, children }: { slug: string; u
             base={base}
             canBack={active.step > 0 && guide.steps[active.step - 1]!.page.test(page)}
             onBack={() => go(guide, active.step - 1)}
-            onNext={() => (active.step >= guide.steps.length - 1 ? end() : go(guide, active.step + 1))}
-            onClose={end}
+            onNext={() => (active.step >= guide.steps.length - 1 ? end(true) : go(guide, active.step + 1))}
+            onSkip={() => (step.finishIfMissing || active.step >= guide.steps.length - 1 ? end(true) : go(guide, active.step + 1))}
+            onClose={() => end()}
           />
         ) : (
-          <Paused guide={guide} step={step} onResume={step.href ? () => router.push(base + step.href) : undefined} onClose={end} />
+          // a step on a page with an id (an event, a paper) waits quietly until the visitor is back
+          // there, e.g. after signing in; a step with a fixed page offers to go back to it
+          step.href && <Paused guide={guide} step={step} onResume={() => router.push(base + step.href)} onClose={() => end()} />
         )
       )}
       {offer && (
@@ -156,7 +194,7 @@ function resolveStep(guide: Guide, saved: number, page: string) {
 }
 
 /** Header button listing the guides this person can use. */
-export function GuideMenu() {
+export function GuideMenu({ className = "text-muted-foreground hover:bg-muted hover:text-foreground" }: { className?: string }) {
   const { guides, start } = useContext(GuideContext);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -181,7 +219,7 @@ export function GuideMenu() {
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+        className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm ${className}`}
       >
         <CircleHelp aria-hidden className="size-5" />
         <span className="hidden sm:inline">راهنما</span>
@@ -216,7 +254,7 @@ const CARD = "fixed z-[46] w-[min(22.5rem,calc(100vw-1.5rem))] rounded-2xl borde
 const GAP = 12;
 const PAD = 6;
 
-function StepCard({ guide, index, step, base, canBack, onBack, onNext, onClose }: {
+function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, onClose }: {
   guide: Guide;
   index: number;
   step: GuideStep;
@@ -224,6 +262,7 @@ function StepCard({ guide, index, step, base, canBack, onBack, onNext, onClose }
   canBack: boolean;
   onBack: () => void;
   onNext: () => void;
+  onSkip: () => void;
   onClose: () => void;
 }) {
   const { rect, missing } = useTargetRect(step.target);
@@ -248,7 +287,7 @@ function StepCard({ guide, index, step, base, canBack, onBack, onNext, onClose }
 
   // an optional section that is not on this page is simply skipped
   useEffect(() => {
-    if (missing && step.optional) onNext();
+    if (missing && step.optional) onSkip();
   }, [missing, step.optional]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!rect && !missing) return null; // still waiting for the page to render the target
@@ -324,10 +363,11 @@ function placement(rect: DOMRect | null, height: number): CSSProperties {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (!rect || vw < 640) return { insetInline: "0.75rem", bottom: "0.75rem", marginInline: "auto" };
+  const minTop = (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8; // never under a sticky header
   const width = Math.min(360, vw - 24);
   const left = Math.min(Math.max(rect.right - width, 8), vw - width - 8); // RTL: line up with the target's start edge
   if (rect.bottom + PAD + GAP + height <= vh - 8) return { top: rect.bottom + PAD + GAP, left };
-  if (rect.top - PAD - GAP - height >= 8) return { top: rect.top - PAD - GAP - height, left };
+  if (rect.top - PAD - GAP - height >= minTop) return { top: rect.top - PAD - GAP - height, left };
   return { bottom: 12, left };
 }
 
@@ -341,7 +381,6 @@ function useTargetRect(target?: string) {
     const selector = `[data-guide="${target}"]`;
     const since = Date.now();
     let scrolled = false;
-    let frame = 0;
     const tick = () => {
       const el = document.querySelector(selector);
       if (el) {
@@ -359,28 +398,35 @@ function useTargetRect(target?: string) {
       } else if (Date.now() - since > 4000) {
         setMissing(true);
       }
-      frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    // a timer catches layout shifts as the page loads; scroll/resize keep the highlight glued on
+    // (rAF would pause in background tabs and leave the guide blank when the visitor returns)
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 150);
+    window.addEventListener("scroll", tick, { passive: true, capture: true });
+    window.addEventListener("resize", tick);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      window.removeEventListener("scroll", tick, { capture: true });
+      window.removeEventListener("resize", tick);
+    };
   }, [target]);
   return { rect, missing };
 }
 
-function Paused({ guide, step, onResume, onClose }: { guide: Guide; step: GuideStep; onResume?: () => void; onClose: () => void }) {
+function Paused({ guide, step, onResume, onClose }: { guide: Guide; step: GuideStep; onResume: () => void; onClose: () => void }) {
   return (
     <div role="status" className={CARD} style={{ insetInline: "0.75rem", bottom: "0.75rem", marginInline: "auto" }}>
       <p className="font-semibold">راهنمای «{guide.title}» منتظر شماست</p>
-      <p className="mt-1 leading-6 text-muted-foreground">{onResume ? `مرحله بعد: ${step.title}` : "برای ادامه، صفحه‌ی همان رویداد را باز کنید."}</p>
+      <p className="mt-1 leading-6 text-muted-foreground">مرحله بعد: {step.title}</p>
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="secondary" size="sm" onClick={onClose}>
           پایان راهنما
         </Button>
-        {onResume && (
-          <Button size="sm" onClick={onResume}>
-            ادامه
-          </Button>
-        )}
+        <Button size="sm" onClick={onResume}>
+          ادامه
+        </Button>
       </div>
     </div>
   );
@@ -396,17 +442,17 @@ function Offer({ guide, onStart, onDismiss }: { guide: Guide; onStart: () => voi
         </span>
         <div className="min-w-0">
           <p id={titleId} className="font-bold">
-            راهنمای «{guide.title}»
+            {guide.offer?.title ?? `راهنمای «${guide.title}»`}
           </p>
-          <p className="mt-1 leading-6 text-muted-foreground">{guide.summary} هر وقت خواستید از دکمه‌ی «راهنما» در بالای صفحه هم در دسترس است.</p>
+          <p className="mt-1 leading-6 text-muted-foreground">{guide.offer?.body ?? `${guide.summary} هر وقت خواستید از دکمه‌ی «راهنما» در بالای صفحه هم در دسترس است.`}</p>
         </div>
       </div>
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="secondary" size="sm" onClick={onDismiss}>
-          نه، ممنون
+          {guide.offer?.decline ?? "نه، ممنون"}
         </Button>
         <Button size="sm" onClick={onStart}>
-          شروع راهنما
+          {guide.offer?.accept ?? "شروع راهنما"}
         </Button>
       </div>
     </div>
