@@ -121,7 +121,7 @@ export function CallStatus({ event }: { event: { id: string; paperCallStatus?: "
     }
   };
   return (
-    <div role="status" className={`mb-4 flex flex-wrap items-start gap-3 rounded-2xl p-4 text-sm ${st.cls}`}>
+    <div role="status" data-guide="call-status" className={`mb-4 flex flex-wrap items-start gap-3 rounded-2xl p-4 text-sm ${st.cls}`}>
       <st.icon aria-hidden className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0 flex-1 leading-7">
         <p className="font-semibold">{st.text}</p>

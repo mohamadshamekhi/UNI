@@ -24,7 +24,7 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
   const tenant = usePublicTenant(slug);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => window.location.assign(`/${slug}/login?next=${encodeURIComponent(window.location.pathname)}`));
+    setUnauthorizedHandler(() => window.location.assign(`/${slug}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
   }, [slug]);
 
   if (tenant.isPending) {

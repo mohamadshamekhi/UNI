@@ -1,0 +1,414 @@
+"use client";
+
+import { CircleHelp, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { toFaDigits } from "@uni/shared/format";
+import { Button } from "@uni/shared/ui/button";
+import { GUIDES, type Guide, type GuideStep } from "./guides";
+
+/**
+ * Guide engine: a non-blocking highlight plus a step card. The page stays usable underneath, so a
+ * guide can walk someone through filling a real form. The step in progress survives navigation
+ * (sessionStorage); "already seen" is remembered per user in this browser (localStorage).
+ */
+
+interface Active {
+  id: string;
+  step: number;
+}
+type Seen = Record<string, "done" | "dismissed">;
+
+const ACTIVE_KEY = "uni.guide.active";
+const seenKey = (userId: string) => `uni.guide.seen.${userId}`;
+
+type Kind = "local" | "session";
+const NO_SEEN: Seen = {};
+const listeners = new Set<() => void>();
+const cache = new Map<string, { raw: string | null; value: unknown }>();
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+function readRaw(kind: Kind, key: string) {
+  try {
+    return (kind === "local" ? window.localStorage : window.sessionStorage).getItem(key);
+  } catch {
+    return null; // private mode or blocked storage: the guide still works for this page view
+  }
+}
+
+/** A JSON value in browser storage as React state; empty on the server and on first paint. */
+function useStored<T>(kind: Kind, key: string | null, fallback: T): [T, (value: T | null) => void] {
+  const snapshot = () => {
+    if (!key) return fallback;
+    const raw = readRaw(kind, key);
+    const hit = cache.get(kind + key);
+    if (hit && hit.raw === raw) return hit.value as T;
+    let value = fallback;
+    try {
+      value = raw ? (JSON.parse(raw) as T) : fallback;
+    } catch {
+      // a corrupted entry reads as empty
+    }
+    cache.set(kind + key, { raw, value });
+    return value;
+  };
+  const value = useSyncExternalStore(subscribe, snapshot, () => fallback);
+  const set = useCallback(
+    (next: T | null) => {
+      if (!key) return;
+      try {
+        const s = kind === "local" ? window.localStorage : window.sessionStorage;
+        if (next === null) s.removeItem(key);
+        else s.setItem(key, JSON.stringify(next));
+      } catch {
+        // see readRaw
+      }
+      listeners.forEach((l) => l());
+    },
+    [kind, key],
+  );
+  return [value, set];
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+interface GuideApi {
+  guides: Guide[];
+  start: (id: string) => void;
+}
+const GuideContext = createContext<GuideApi>({ guides: [], start: () => {} });
+
+export function GuideProvider({ slug, userId, can, children }: { slug: string; userId?: string; can: (permission: string) => boolean; children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const base = `/t/${slug}`;
+  const page = pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
+  const guides = GUIDES.filter((g) => !g.requires || can(g.requires));
+
+  const [stored, setActive] = useStored<Active | null>("session", ACTIVE_KEY, null);
+  const [seen, setSeen] = useStored<Seen>("local", userId ? seenKey(userId) : null, NO_SEEN);
+  const mark = (id: string, how: Seen[string]) => setSeen({ ...seen, [id]: how });
+
+  const guide = stored ? GUIDES.find((g) => g.id === stored.id) : undefined;
+  // follow the user across pages: the step is the one that belongs to the page they are on
+  // (ahead of the saved one first, e.g. after "save" opens the new event), else the saved step
+  const active = guide && stored ? { id: guide.id, step: resolveStep(guide, stored.step, page) } : null;
+  const step = guide && active ? guide.steps[active.step] : undefined;
+
+  const go = (g: Guide, i: number) => {
+    const s = g.steps[i];
+    if (!s) return;
+    setActive({ id: g.id, step: i });
+    if (!s.page.test(page) && s.href) router.push(base + s.href);
+  };
+
+  const start = (id: string) => {
+    const g = GUIDES.find((x) => x.id === id);
+    if (g) go(g, 0);
+  };
+
+  const end = () => {
+    if (guide && active) mark(guide.id, active.step >= guide.steps.length - 1 ? "done" : "dismissed");
+    setActive(null);
+  };
+
+  const offer = !active && userId ? guides.find((g) => g.offerOn?.test(page) && !seen[g.id]) : undefined;
+
+  return (
+    <GuideContext.Provider value={{ guides, start }}>
+      {children}
+      {guide && active && step && (
+        step.page.test(page) ? (
+          <StepCard
+            key={`${guide.id}:${active.step}`}
+            guide={guide}
+            index={active.step}
+            step={step}
+            base={base}
+            canBack={active.step > 0 && guide.steps[active.step - 1]!.page.test(page)}
+            onBack={() => go(guide, active.step - 1)}
+            onNext={() => (active.step >= guide.steps.length - 1 ? end() : go(guide, active.step + 1))}
+            onClose={end}
+          />
+        ) : (
+          <Paused guide={guide} step={step} onResume={step.href ? () => router.push(base + step.href) : undefined} onClose={end} />
+        )
+      )}
+      {offer && (
+        <Offer
+          guide={offer}
+          onStart={() => start(offer.id)}
+          onDismiss={() => mark(offer.id, "dismissed")}
+        />
+      )}
+    </GuideContext.Provider>
+  );
+}
+
+function resolveStep(guide: Guide, saved: number, page: string) {
+  if (guide.steps[saved]?.page.test(page)) return saved;
+  const forward = guide.steps.findIndex((s, i) => i > saved && s.page.test(page));
+  if (forward >= 0) return forward;
+  const back = guide.steps.findLastIndex((s, i) => i < saved && s.page.test(page));
+  return back >= 0 ? back : saved;
+}
+
+/** Header button listing the guides this person can use. */
+export function GuideMenu() {
+  const { guides, start } = useContext(GuideContext);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  if (!guides.length) return null;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <CircleHelp aria-hidden className="size-5" />
+        <span className="hidden sm:inline">راهنما</span>
+      </button>
+      {open && (
+        <div id={menuId} className="absolute end-0 top-12 z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border bg-card p-2 shadow-xl">
+          <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">راهنماهای پنل</p>
+          <ul>
+            {guides.map((g) => (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    start(g.id);
+                  }}
+                  className="w-full cursor-pointer rounded-xl px-3 py-2.5 text-start hover:bg-muted"
+                >
+                  <span className="block text-sm font-semibold">{g.title}</span>
+                  <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{g.summary}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CARD = "fixed z-[46] w-[min(22.5rem,calc(100vw-1.5rem))] rounded-2xl border border-border bg-card p-4 text-sm shadow-xl";
+const GAP = 12;
+const PAD = 6;
+
+function StepCard({ guide, index, step, base, canBack, onBack, onNext, onClose }: {
+  guide: Guide;
+  index: number;
+  step: GuideStep;
+  base: string;
+  canBack: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  onClose: () => void;
+}) {
+  const { rect, missing } = useTargetRect(step.target);
+  const card = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
+  const [height, setHeight] = useState(220);
+  const last = index === guide.steps.length - 1;
+  const shown = !!rect || missing;
+
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [shown]);
+  useEffect(() => {
+    if (shown) heading.current?.focus({ preventScroll: true });
+  }, [shown]);
+
+  // an optional section that is not on this page is simply skipped
+  useEffect(() => {
+    if (missing && step.optional) onNext();
+  }, [missing, step.optional]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!rect && !missing) return null; // still waiting for the page to render the target
+  if (missing && step.optional) return null;
+
+  const style = placement(rect, height);
+  return (
+    <>
+      {rect && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-[45] rounded-xl ring-2 ring-primary motion-safe:transition-all motion-safe:duration-200"
+          style={{ top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2, boxShadow: "0 0 0 9999px rgb(15 23 42 / 0.35)" }}
+        />
+      )}
+      <div
+        ref={card}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={bodyId}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        className={CARD}
+        style={style}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs font-semibold text-primary">
+            راهنما · {guide.title}
+            <span className="ms-2 font-normal text-muted-foreground tabular">
+              {toFaDigits(String(index + 1))} از {toFaDigits(String(guide.steps.length))}
+            </span>
+          </p>
+          <button type="button" aria-label="بستن راهنما" onClick={onClose} className="-m-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X aria-hidden className="size-4" />
+          </button>
+        </div>
+        <h2 id={titleId} ref={heading} tabIndex={-1} className="mt-1 text-base font-bold outline-none">
+          {step.title}
+        </h2>
+        <p id={bodyId} className="mt-1.5 leading-7 text-muted-foreground">
+          {step.body}
+        </p>
+        {step.link && (
+          <a href={base + step.link.href} target="_blank" rel="noopener" className="mt-2 inline-block font-medium text-primary underline">
+            {step.link.label}
+          </a>
+        )}
+        {step.action && <p className="mt-3 rounded-lg bg-info-bg px-3 py-2 font-medium leading-6">{step.action}</p>}
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <button type="button" onClick={onClose} className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            {last ? "بستن" : "رد کردن راهنما"}
+          </button>
+          <div className="flex gap-2">
+            {canBack && (
+              <Button variant="secondary" size="sm" onClick={onBack}>
+                قبلی
+              </Button>
+            )}
+            {!step.action && (
+              <Button size="sm" onClick={onNext}>
+                {last ? "پایان" : "بعدی"}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Card position: under the target if it fits, else above it, else the bottom of the screen. */
+function placement(rect: DOMRect | null, height: number): CSSProperties {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (!rect || vw < 640) return { insetInline: "0.75rem", bottom: "0.75rem", marginInline: "auto" };
+  const width = Math.min(360, vw - 24);
+  const left = Math.min(Math.max(rect.right - width, 8), vw - width - 8); // RTL: line up with the target's start edge
+  if (rect.bottom + PAD + GAP + height <= vh - 8) return { top: rect.bottom + PAD + GAP, left };
+  if (rect.top - PAD - GAP - height >= 8) return { top: rect.top - PAD - GAP - height, left };
+  return { bottom: 12, left };
+}
+
+/** Tracks the target's box (it can move as the page loads or scrolls); `missing` after a few seconds. */
+function useTargetRect(target?: string) {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [missing, setMissing] = useState(!target);
+  // the card is re-mounted per step, so the target never changes within one hook instance
+  useEffect(() => {
+    if (!target) return;
+    const selector = `[data-guide="${target}"]`;
+    const since = Date.now();
+    let scrolled = false;
+    let frame = 0;
+    const tick = () => {
+      const el = document.querySelector(selector);
+      if (el) {
+        if (!scrolled) {
+          scrolled = true;
+          // short targets are centred; tall sections start just under the sticky header
+          const box = el.getBoundingClientRect();
+          const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+          const top = box.height > window.innerHeight * 0.55 ? box.top - header - 16 : box.top - (window.innerHeight - box.height) / 2;
+          window.scrollBy({ top, behavior: reducedMotion() ? "auto" : "smooth" });
+        }
+        const r = el.getBoundingClientRect();
+        setRect((prev) => (prev && prev.top === r.top && prev.left === r.left && prev.width === r.width && prev.height === r.height ? prev : r));
+        setMissing(false);
+      } else if (Date.now() - since > 4000) {
+        setMissing(true);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return { rect, missing };
+}
+
+function Paused({ guide, step, onResume, onClose }: { guide: Guide; step: GuideStep; onResume?: () => void; onClose: () => void }) {
+  return (
+    <div role="status" className={CARD} style={{ insetInline: "0.75rem", bottom: "0.75rem", marginInline: "auto" }}>
+      <p className="font-semibold">راهنمای «{guide.title}» منتظر شماست</p>
+      <p className="mt-1 leading-6 text-muted-foreground">{onResume ? `مرحله بعد: ${step.title}` : "برای ادامه، صفحه‌ی همان رویداد را باز کنید."}</p>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          پایان راهنما
+        </Button>
+        {onResume && (
+          <Button size="sm" onClick={onResume}>
+            ادامه
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Offer({ guide, onStart, onDismiss }: { guide: Guide; onStart: () => void; onDismiss: () => void }) {
+  const titleId = useId();
+  return (
+    <div role="dialog" aria-modal="false" aria-labelledby={titleId} className={CARD} style={{ insetInlineStart: "1rem", bottom: "1rem" }}>
+      <div className="flex items-start gap-3">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-info-bg text-primary">
+          <CircleHelp className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <p id={titleId} className="font-bold">
+            راهنمای «{guide.title}»
+          </p>
+          <p className="mt-1 leading-6 text-muted-foreground">{guide.summary} هر وقت خواستید از دکمه‌ی «راهنما» در بالای صفحه هم در دسترس است.</p>
+        </div>
+      </div>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onDismiss}>
+          نه، ممنون
+        </Button>
+        <Button size="sm" onClick={onStart}>
+          شروع راهنما
+        </Button>
+      </div>
+    </div>
+  );
+}

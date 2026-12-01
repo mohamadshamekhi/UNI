@@ -16,12 +16,15 @@ import { useToast } from "@uni/shared/ui/toast";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes, fmtDate, fmtDateTime, toFaDigits } from "@uni/shared/format";
 import { useCan, useSlug, useUnits } from "@/lib/hooks";
-import { MEMBERSHIP_EVENT, MEMBERSHIP_KIND, MEMBERSHIP_STATUS, REVISABLE_FIELDS } from "@uni/shared/labels";
+import { ACADEMIC_RANK, DEGREE, MEMBERSHIP_EVENT, MEMBERSHIP_KIND, MEMBERSHIP_STATUS, REVISABLE_FIELDS } from "@uni/shared/labels";
 import type { FileInfo, MembershipDetail } from "@uni/shared/types";
 
 type Action = "approve" | "reject" | "revision" | "transfer" | "suspend" | "reactivate" | "end" | null;
 
 const PROFILE_LABELS: Record<string, string> = { degree: "مقطع", field: "رشته", entryYear: "سال ورود", academicRank: "مرتبه علمی", orcid: "ORCID" };
+/** Coded profile values shown by their Persian label; free text passes through. */
+const PROFILE_VALUES: Record<string, Record<string, string>> = { degree: DEGREE, academicRank: ACADEMIC_RANK };
+const profileValue = (k: string, v: unknown) => PROFILE_VALUES[k]?.[String(v)] ?? String(v);
 
 export default function MembershipDetailPage() {
   const slug = useSlug();
@@ -88,7 +91,7 @@ function Detail({ m }: { m: MembershipDetail }) {
                 ["ایمیل", m.user.email ? <span key="e" dir="ltr">{m.user.email}</span> : "—"],
                 ["تاریخ ثبت", <span key="d" className="tabular">{fmtDateTime(m.submittedAt)}</span>],
                 ["تاریخ تصمیم", <span key="dd" className="tabular">{fmtDateTime(m.decidedAt)}</span>],
-                ...Object.entries(m.profile).map(([k, v]) => [PROFILE_LABELS[k] ?? k, String(v)] as [string, string]),
+                ...Object.entries(m.profile).map(([k, v]) => [PROFILE_LABELS[k] ?? k, profileValue(k, v)] as [string, string]),
                 ...(m.units.length > 1
                   ? [["واحدهای دیگر", m.units.filter((u) => !u.isPrimary).map((u) => byId.get(u.unitId)?.label ?? u.unitId).join("، ")] as [string, string]]
                   : []),

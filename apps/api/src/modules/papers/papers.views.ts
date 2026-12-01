@@ -3,11 +3,12 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
-import { fileObjects, memberships, paperEvents, paperGuests, paperReviews, papers, paperTracks, paperVersions, users } from '../../database/schema.js';
+import { fileObjects, memberships, paperEvents, paperGuests, paperReviews, papers, paperTracks, paperVersions, tenants, users } from '../../database/schema.js';
+import { localDay } from '../workflow/calendar.js';
 import { FINAL, PapersService, type PaperRow, type ReviewRow } from './papers.service.js';
 
 /** Dates shown across the review boundary are cut to the day (timing hints, section 9). */
-const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null | undefined, timeZone: string) => (d ? localDay(d, timeZone) : null);
 const alias = (n: number) => `داور ${n.toLocaleString('fa-IR')}`;
 
 type FileMeta = { id: string; originalName: string; mimeType: string; sizeBytes: number; scanStatus: string };
@@ -45,6 +46,7 @@ export class PaperViews {
     const me = requestContext.get().membershipId;
     return this.db.run(async (tx) => {
       const p = await this.papers.load(tx, paperId);
+      const tz = await this.timeZone(tx, p.tenantId);
       if (p.authorMembershipId !== me) throw new AppError('NOT_FOUND');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const versions = await tx.select().from(paperVersions).where(eq(paperVersions.paperId, p.id)).orderBy(asc(paperVersions.round));
@@ -66,7 +68,7 @@ export class PaperViews {
         .orderBy(asc(paperEvents.occurredAt));
       return {
         view: 'author' as const,
-        ...this.base(p),
+        ...this.base(p, tz),
         trackName: track!.nameFa,
         conference: await this.conference(tx, p),
         coAuthors: p.coAuthors,
@@ -78,16 +80,22 @@ export class PaperViews {
           file: fm.get(v.originalFileId) ?? null,
           responseLetter: v.responseLetter,
           responseFile: v.responseFileId ? (fm.get(v.responseFileId) ?? null) : null,
-          createdAt: day(v.createdAt),
+          createdAt: day(v.createdAt, tz),
         })),
         reviews: visible.map((r) => ({
           round: r.round,
           reviewer: p.reviewMode === 'open' ? (named.get(r.reviewerMembershipId ?? '') ?? guests.get(r.guestId ?? '') ?? alias(r.aliasNo)) : alias(r.aliasNo),
           commentsToAuthor: r.commentsToAuthor,
         })),
-        history: events.map((e) => ({ type: e.type, round: e.round, date: day(e.occurredAt), note: e.note, data: pick(e.data, ['trackingCode', 'decision']) })),
+        history: events.map((e) => ({ type: e.type, round: e.round, date: day(e.occurredAt, tz), note: e.note, data: pick(e.data, ['trackingCode', 'decision']) })),
       };
     });
+  }
+
+  /** The tenant's own calendar day, so 01:00 Tehran is not filed under yesterday's UTC date. */
+  private async timeZone(tx: Executor, tenantId: string) {
+    const [t] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    return t?.settings.timezone ?? 'Asia/Tehran';
   }
 
   private async guestNames(tx: Executor, reviews: ReviewRow[]) {
@@ -97,7 +105,7 @@ export class PaperViews {
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
-  private base(p: PaperRow) {
+  private base(p: PaperRow, tz: string) {
     return {
       id: p.id,
       trackingCode: p.trackingCode,
@@ -112,7 +120,7 @@ export class PaperViews {
       revisionDueAt: p.revisionDueAt,
       decision: p.decision,
       decisionNote: p.decisionNote,
-      submittedAt: day(p.submittedAt),
+      submittedAt: day(p.submittedAt, tz),
       lockVersion: p.lockVersion,
     };
   }
@@ -126,6 +134,7 @@ export class PaperViews {
       const r = await this.papers.reviewFor(tx, reviewId, who);
       if (r.status === 'cancelled') throw new AppError('NOT_FOUND');
       const p = await this.papers.load(tx, r.paperId);
+      const tz = await this.timeZone(tx, p.tenantId);
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const [version] = await tx.select().from(paperVersions).where(and(eq(paperVersions.paperId, p.id), eq(paperVersions.round, r.round)));
       const fileId = p.reviewMode === 'double_blind' ? version?.reviewFileId : version?.originalFileId;
@@ -145,7 +154,7 @@ export class PaperViews {
           status: r.status,
           round: r.round,
           alias: alias(r.aliasNo),
-          dueAt: day(r.dueAt),
+          dueAt: day(r.dueAt, tz),
           recommendation: r.recommendation,
           commentsToAuthor: r.commentsToAuthor,
           confidentialComments: r.confidentialComments,
@@ -186,6 +195,7 @@ export class PaperViews {
     if (!(await this.papers.isManager())) throw new AppError('NOT_FOUND');
     return this.db.run(async (tx) => {
       const p = await this.papers.load(tx, paperId);
+      const tz = await this.timeZone(tx, p.tenantId);
       if (p.status === 'draft') throw new AppError('NOT_FOUND');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const versions = await tx.select().from(paperVersions).where(eq(paperVersions.paperId, p.id)).orderBy(asc(paperVersions.round));
@@ -202,7 +212,7 @@ export class PaperViews {
         .orderBy(asc(paperEvents.occurredAt));
       return {
         view: 'manager' as const,
-        ...this.base(p),
+        ...this.base(p, tz),
         submittedAt: p.submittedAt,
         trackName: track!.nameFa,
         conference: await this.conference(tx, p),

@@ -7,6 +7,7 @@ import { ArrowRight, BarChart3, FileCheck2, BellRing, CalendarRange, Newspaper, 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NotificationBell } from "@uni/shared/ui/notifications";
+import { GuideMenu, GuideProvider } from "@/components/guide/guide";
 import { AppShell, type NavItem } from "@/components/shell/app-shell";
 import { useMe, usePermissions, useSlug } from "@/lib/hooks";
 
@@ -21,6 +22,7 @@ interface PublicTenant {
 export default function TenantLayout({ children }: { children: ReactNode }) {
   const slug = useSlug();
   const perms = usePermissions(slug);
+  const me = useMe();
   const tenant = useQuery({ queryKey: ["public-tenant", slug], queryFn: () => api<PublicTenant>("/v1/public/tenant", { tenant: slug }) });
   const base = `/t/${slug}`;
   const has = (code: string) => !!perms.data?.[code]?.length;
@@ -51,14 +53,24 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
 
   const denied = perms.error instanceof ApiError && perms.error.code === "MEMBERSHIP_REQUIRED";
   return (
-    <AppShell
-      title={tenant.data?.nameFa ?? "…"}
-      subtitle="پنل مدیریت دانشگاه"
-      nav={denied ? [] : nav}
-      actions={!denied && perms.data && <NotificationBell tenant={slug} inboxHref={`${base}/notifications`} resolve={staffLink} className="hover:bg-muted" />}
-    >
-      {perms.isPending ? <Loading /> : denied ? <AccessDenied slug={slug} /> : perms.error ? <ErrorState error={perms.error} /> : children}
-    </AppShell>
+    <GuideProvider slug={slug} userId={me.data?.id} can={(code) => !denied && has(code)}>
+      <AppShell
+        title={tenant.data?.nameFa ?? "…"}
+        subtitle="پنل مدیریت دانشگاه"
+        nav={denied ? [] : nav}
+        actions={
+          !denied &&
+          perms.data && (
+            <>
+              <GuideMenu />
+              <NotificationBell tenant={slug} inboxHref={`${base}/notifications`} resolve={staffLink} className="hover:bg-muted" />
+            </>
+          )
+        }
+      >
+        {perms.isPending ? <Loading /> : denied ? <AccessDenied slug={slug} /> : perms.error ? <ErrorState error={perms.error} /> : children}
+      </AppShell>
+    </GuideProvider>
   );
 }
 

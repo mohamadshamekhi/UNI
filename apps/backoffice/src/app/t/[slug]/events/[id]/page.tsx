@@ -213,7 +213,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       {event && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           {(NEXT[event.status] ?? []).map((n) => (
-            <Button key={n.to} variant={n.to === "registration_open" ? "primary" : "secondary"} onClick={() => void move(n.to).catch((e) => toast(errorMessage(e)))}>
+            <Button key={n.to} data-guide={n.to === "registration_open" ? "event-publish" : undefined} variant={n.to === "registration_open" ? "primary" : "secondary"} onClick={() => void move(n.to).catch((e) => toast(errorMessage(e)))}>
               {n.label}
             </Button>
           ))}
@@ -222,7 +222,7 @@ function EventEditor({ event }: { event?: EventRow }) {
               لغو رویداد
             </Button>
           )}
-          <div role="tablist" aria-label="بخش‌ها" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
+          <div role="tablist" aria-label="بخش‌ها" data-guide="event-tabs" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
             {(["details", "registrations"] as const).map((t) => (
               <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
                 {t === "details" ? "مشخصات" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
@@ -236,7 +236,7 @@ function EventEditor({ event }: { event?: EventRow }) {
         <Registrations event={event} />
       ) : (
         <fieldset disabled={!!closed} className="grid gap-5 xl:grid-cols-2">
-          <Card title="اطلاعات رویداد" className="xl:col-span-2">
+          <Card title="اطلاعات رویداد" className="xl:col-span-2" guide="event-details">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="عنوان" required className="sm:col-span-2">{(p) => <Input {...p} value={v.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} />}</Field>
               <Field label="دسته‌بندی">{(p) => <Input {...p} value={v.category ?? ""} maxLength={60} placeholder="همایش، کارگاه، نشست…" onChange={(e) => set({ category: e.target.value })} />}</Field>
@@ -288,7 +288,7 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="چه کسانی رویداد را می‌بینند؟">
+          <Card title="چه کسانی رویداد را می‌بینند؟" guide="event-visibility">
             <div className="flex flex-col gap-3">
               {(Object.keys(EVENT_VISIBILITY) as EventVisibility[]).map((k) => (
                 <label key={k} className="flex cursor-pointer items-center gap-2.5 text-sm">
@@ -312,7 +312,7 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="چه کسانی می‌توانند ثبت‌نام کنند؟">
+          <Card title="چه کسانی می‌توانند ثبت‌نام کنند؟" guide="event-registration">
             <div className="flex flex-col gap-3">
               <Select aria-label="قاعده ثبت‌نام" value={ruleKind} onChange={(e) => setRuleKind(e.target.value as RuleKind)}>
                 <option value="members">همه اعضای این دانشگاه</option>
@@ -364,7 +364,7 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="فراخوان مقاله" className="xl:col-span-2">
+          <Card title="فراخوان مقاله" className="xl:col-span-2" guide="event-cfp">
             {event?.paperTrackId && <CallStatus event={event} />}
             {!!event?.submittedPapers && <p className="mb-4 text-sm text-muted-foreground">برای این فراخوان مقاله ارسال شده است؛ روند، شرایط و مراحل قفل‌اند و فقط مهلت قابل تغییر است.</p>}
             <div className="grid gap-4 sm:grid-cols-3">
@@ -422,7 +422,7 @@ function EventEditor({ event }: { event?: EventRow }) {
               <p className="mt-3 text-xs text-muted-foreground">پس از ذخیره، تغییر روند، شرایط یا مراحل فراخوان دوباره برای تأیید مدیر دانشگاه فرستاده می‌شود.</p>
             )}
             {event?.paperTrackId && (
-              <Link href={`/t/${slug}/papers?event=${event.id}`} className="mt-4 inline-flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted/60">
+              <Link href={`/t/${slug}/papers?event=${event.id}`} data-guide="event-papers" className="mt-4 inline-flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted/60">
                 مقاله‌های ارسالی ({fmtNum(event.submittedPapers ?? 0)})
               </Link>
             )}
@@ -434,7 +434,7 @@ function EventEditor({ event }: { event?: EventRow }) {
 
           <div className="flex flex-col gap-2 xl:col-span-2">
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-            {!closed && <Button className="self-start" loading={saving} onClick={() => void save()}>{event ? "ذخیره تغییرات" : "ذخیره پیش‌نویس"}</Button>}
+            {!closed && <Button className="self-start" loading={saving} onClick={() => void save()} data-guide="event-save">{event ? "ذخیره تغییرات" : "ذخیره پیش‌نویس"}</Button>}
           </div>
         </fieldset>
       )}

@@ -287,4 +287,12 @@ describe('papers and peer review (phase 4, PAP-01..14)', () => {
     const inbox = (await t.http.get('/v1/me/notifications?limit=50').set(as(r2.token, tf.slug))).body;
     expect(inbox.items.map((n: { event: string }) => n.event)).toContain('paper.review.reminder');
   });
+  it('author dates are the tenant\'s calendar day, not the UTC day', async () => {
+    const p = await newPaper({});
+    // 21:00 UTC is already 00:30 the next day in Tehran (paper_events is append-only, so the
+    // history goes through the same day() path but is not backdated here)
+    await pool.query("update papers set submitted_at = '2026-03-01T21:00:00Z' where id = $1", [p.id]);
+    const v = await t.http.get(`/v1/papers/${p.id}`).set(as(author.token, tf.slug)).expect(200);
+    expect(v.body.submittedAt).toBe('2026-03-02');
+  });
 });

@@ -44,6 +44,42 @@
       ],
       "port": 3100,
       "autoPort": false
+    },
+    {
+      "name": "web-9001",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_URL=http://localhost:4100",
+        "NEXT_PUBLIC_BACKOFFICE_URL=http://localhost:9002",
+        "pnpm",
+        "--filter",
+        "@uni/web",
+        "exec",
+        "next",
+        "dev",
+        "--port",
+        "9001"
+      ],
+      "port": 9001,
+      "autoPort": false
+    },
+    {
+      "name": "backoffice-9002",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_URL=http://localhost:4100",
+        "NEXT_PUBLIC_PORTAL_URL=http://localhost:9001",
+        "pnpm",
+        "--filter",
+        "@uni/backoffice",
+        "exec",
+        "next",
+        "dev",
+        "--port",
+        "9002"
+      ],
+      "port": 9002,
+      "autoPort": false
     }
   ]
 }
