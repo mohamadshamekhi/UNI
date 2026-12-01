@@ -1,36 +1,11 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {
-      "name": "api",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@uni/api",
-        "dev"
-      ],
-      "port": 4000
-    },
-    {
-      "name": "backoffice",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@uni/backoffice",
-        "dev"
-      ],
-      "port": 3001
-    },
-    {
-      "name": "web",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@uni/web",
-        "dev"
-      ],
-      "port": 3000,
-      "autoPort": true
-    }
+    { "name": "api", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/api", "dev"], "port": 4000 },
+    { "name": "backoffice", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/backoffice", "dev"], "port": 3001 },
+    { "name": "web", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/web", "dev"], "port": 3000, "autoPort": true },
+    { "name": "api-4100", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/api", "dev"], "port": 4100 },
+    { "name": "backoffice-9002", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/backoffice", "exec", "next", "dev", "--port", "9002"], "port": 9002 },
+    { "name": "web-9001", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "@uni/web", "exec", "next", "dev", "--port", "9001"], "port": 9001 }
   ]
 }
