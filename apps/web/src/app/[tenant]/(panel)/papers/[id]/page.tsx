@@ -123,6 +123,7 @@ function PaperInner() {
                     key: String(i),
                     title: PAPER_EVENT[e.type] ?? e.type,
                     at: e.date ? `${e.date}T12:00:00Z` : new Date().toISOString(),
+                    dateOnly: true,
                     tone: e.type === "decided" ? (e.data.decision === "reject" ? "danger" : "success") : e.type.includes("revision") || e.type.includes("request_fix") ? "warning" : e.type === "withdrawn" || e.type.includes("reject") ? "danger" : "info",
                     meta: `دور ${toFaDigits(String(e.round))}`,
                     children: e.note ? <p className="rounded-lg bg-muted px-3 py-2 leading-7">{e.note}</p> : undefined,
