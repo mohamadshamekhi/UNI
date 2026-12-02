@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, FileUp, ImagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
@@ -9,21 +9,34 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
 /**
- * Conference page builder: the organiser places sections in three areas of the event page and
- * orders them. The map below mirrors the site — full-width top, then the main column (right) and
- * the side column (left) — so where a card sits here is where it shows there.
+ * Conference page builder: the organiser lays the page out as rows. Each row is a full-width band
+ * with one to three columns (and a background); sections are dragged — or moved with the buttons
+ * and the «جابه‌جایی به» list — into any column, in any order. The map mirrors the site: the first
+ * column is the right one, as on the page.
  */
 
-const AREAS: { key: PageArea; label: string; hint: string }[] = [
-  { key: "top", label: "بالای صفحه (تمام‌عرض)", hint: "پیش از ستون‌ها، در تمام عرض صفحه" },
-  { key: "main", label: "ستون اصلی", hint: "ستون پهن سمت راست" },
-  { key: "side", label: "ستون کناری", hint: "ستون باریک سمت چپ" },
+const LAYOUTS: { key: RowLayout; label: string; cols: number[]; grid: string }[] = [
+  { key: "1", label: "یک ستون", cols: [1], grid: "" },
+  { key: "1-1", label: "دو ستون برابر", cols: [1, 1], grid: "@xl:grid-cols-2" },
+  { key: "2-1", label: "پهن و باریک", cols: [2, 1], grid: "@xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" },
+  { key: "1-2", label: "باریک و پهن", cols: [1, 2], grid: "@xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" },
+  { key: "1-1-1", label: "سه ستون", cols: [1, 1, 1], grid: "@3xl:grid-cols-3" },
 ];
+const layoutOf = (l: RowLayout) => LAYOUTS.find((x) => x.key === l)!;
+const BACKGROUNDS: { key: RowBackground; label: string }[] = [
+  { key: "none", label: "بدون زمینه" },
+  { key: "soft", label: "زمینه‌ی ملایم" },
+  { key: "brand", label: "زمینه‌ی رنگی (رنگ دانشگاه)" },
+];
+const BG_PREVIEW: Record<RowBackground, string> = { none: "bg-muted/30", soft: "bg-muted/70", brand: "bg-primary/15" };
+/** column names as seen on the page (right to left) */
+const colName = (n: number, c: number) => (n === 1 ? "" : n === 2 ? ["ستون راست", "ستون چپ"][c]! : ["ستون راست", "ستون وسط", "ستون چپ"][c]!);
+const fa = (n: number) => n.toLocaleString("fa-IR");
 
 const LABEL: Record<EventPageSection["type"], string> = {
   header: "سربرگ (عنوان، دکمه‌ها، شمارش معکوس)",
@@ -42,14 +55,14 @@ const LABEL: Record<EventPageSection["type"], string> = {
 
 /** Sections organisers can add; the event's own blocks are always there already. */
 type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text";
-const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
-  { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
-  { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
-  { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)", area: "main" },
-  { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)", area: "main" },
-  { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)", area: "side" },
-  { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)", area: "main" },
-  { type: "text", label: "متن آزاد (محورها، متن فراخوان…)", area: "main" },
+const ADDABLE: { type: AddableType; label: string }[] = [
+  { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)" },
+  { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)" },
+  { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)" },
+  { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)" },
+  { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)" },
+  { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)" },
+  { type: "text", label: "متن آزاد (محورها، متن فراخوان…)" },
 ];
 
 const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text"];
@@ -64,58 +77,115 @@ export interface EventDates {
 }
 /** calendar day of an instant in Tehran, as the date picker expects (YYYY-MM-DD) */
 const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newId = (p = "s") => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const without = (rows: PageRow[], id: string) => rows.map((r) => ({ ...r, columns: r.columns.map((c) => c.filter((x) => x !== id)) }));
+/** the page as it is without the organiser's changes */
+const defaultRows = (sections: EventPageSection[]): PageRow[] => {
+  const id = (t: string) => sections.find((s) => s.type === t)!.id;
+  return [
+    { id: "r-hero", layout: "1", columns: [[id("header")]] },
+    { id: "r-main", layout: "2-1", columns: [[id("cover"), id("details"), id("description")], [id("registration")]] },
+  ];
+};
+
+/** where a section can go: a column of a row, or a new row at the end */
+type Spot = { row: number; col: number } | "new";
 
 export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, files = {} }: { slug: string; eventId: string; page: EventPage; portalUrl: string; disabled?: boolean; dates: EventDates; files?: FileMeta }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [sections, setSections] = useState<EventPageSection[]>(page.sections);
+  const [rows, setRows] = useState<PageRow[]>(() => page.rows ?? defaultRows(page.sections));
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ type: AddableType; area: PageArea }>({ type: "banner", area: "top" });
+  const [adding, setAdding] = useState<{ type: AddableType; spot: string }>({ type: "banner", spot: "new" });
+  const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const addTypeId = useId();
-  const addAreaId = useId();
+  const addSpotId = useId();
 
-  const change = (next: EventPageSection[]) => {
-    setSections(next);
+  const headerId = sections.find((s) => s.type === "header")?.id;
+  const isHero = (r: PageRow) => !!headerId && r.columns.some((c) => c.includes(headerId));
+  const byId = new Map(sections.map((s) => [s.id, s] as const));
+
+  const commit = (s: EventPageSection[], r: PageRow[]) => {
+    setSections(s);
+    setRows(r);
     setDirty(true);
   };
-  const patch = (id: string, p: Partial<EventPageSection>) => change(sections.map((s) => (s.id === id ? ({ ...s, ...p } as EventPageSection) : s)));
-  /** move within its area: swap with the neighbour of the same area */
-  const move = (id: string, dir: -1 | 1) => {
-    const i = sections.findIndex((s) => s.id === id);
-    const area = sections[i]!.area;
-    let j = i + dir;
-    while (j >= 0 && j < sections.length && sections[j]!.area !== area) j += dir;
-    if (j < 0 || j >= sections.length) return;
-    const next = [...sections];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    change(next);
+  const patch = (id: string, p: Partial<EventPageSection>) => commit(sections.map((s) => (s.id === id ? ({ ...s, ...p } as EventPageSection) : s)), rows);
+
+  /** put a section into a spot, before `before` (or at the end of the column) */
+  const place = (id: string, spot: Spot, before?: string | null) => {
+    let next = without(rows, id);
+    if (spot === "new") next = [...next, { id: newId("r"), layout: "1", columns: [[id]] }];
+    else
+      next = next.map((r, ri) => {
+        if (ri !== spot.row) return r;
+        return {
+          ...r,
+          columns: r.columns.map((c, ci) => {
+            if (ci !== spot.col) return c;
+            const at = before ? c.indexOf(before) : -1;
+            return at < 0 ? [...c, id] : [...c.slice(0, at), id, ...c.slice(at)];
+          }),
+        };
+      });
+    commit(sections, next);
   };
-  /** another area: it goes to the end of that area */
-  const relocate = (id: string, area: PageArea) => {
-    const s = sections.find((x) => x.id === id)!;
-    change([...sections.filter((x) => x.id !== id), { ...s, area }]);
+  const shift = (ri: number, ci: number, i: number, dir: -1 | 1) => {
+    const col = [...rows[ri]!.columns[ci]!];
+    const j = i + dir;
+    if (j < 0 || j >= col.length) return;
+    [col[i], col[j]] = [col[j]!, col[i]!];
+    commit(sections, rows.map((r, x) => (x === ri ? { ...r, columns: r.columns.map((c, y) => (y === ci ? col : c)) } : r)));
   };
+  const setRow = (ri: number, p: Partial<PageRow>) => commit(sections, rows.map((r, x) => (x === ri ? { ...r, ...p } : r)));
+  /** fewer columns: the dropped columns' sections join the last one kept */
+  const setLayout = (ri: number, layout: RowLayout) => {
+    const n = layoutOf(layout).cols.length;
+    const cols: string[][] = Array.from({ length: n }, () => []);
+    rows[ri]!.columns.forEach((c, i) => cols[Math.min(i, n - 1)]!.push(...c));
+    setRow(ri, { layout, columns: cols });
+  };
+  const moveRow = (ri: number, dir: -1 | 1) => {
+    const j = ri + dir;
+    if (j < 0 || j >= rows.length) return;
+    const next = [...rows];
+    [next[ri], next[j]] = [next[j]!, next[ri]!];
+    commit(sections, next);
+  };
+  const addRow = () => commit(sections, [...rows, { id: newId("r"), layout: "1-1", columns: [[], []] }]);
+  const removeRow = (ri: number) => commit(sections, rows.filter((_, x) => x !== ri));
+  const remove = (id: string) => commit(sections.filter((s) => s.id !== id), without(rows, id));
+
   const add = () => {
+    const id = newId();
     const s: EventPageSection =
       adding.type === "dates"
-        ? { id: newId(), type: "dates", area: adding.area, title: "تاریخ‌های مهم", rows: [] }
+        ? { id, type: "dates", title: "تاریخ‌های مهم", rows: [] }
         : adding.type === "people"
-          ? { id: newId(), type: "people", area: adding.area, title: "سخنرانان", items: [] }
+          ? { id, type: "people", title: "سخنرانان", items: [] }
           : adding.type === "sponsors"
-            ? { id: newId(), type: "sponsors", area: adding.area, title: "حامیان و نمایه‌ها", items: [] }
+            ? { id, type: "sponsors", title: "حامیان و نمایه‌ها", items: [] }
             : adding.type === "downloads"
-              ? { id: newId(), type: "downloads", area: adding.area, title: "فایل‌ها", items: [] }
+              ? { id, type: "downloads", title: "فایل‌ها", items: [] }
               : adding.type === "announcements"
-                ? { id: newId(), type: "announcements", area: adding.area, title: "اطلاعیه‌ها", items: [] }
+                ? { id, type: "announcements", title: "اطلاعیه‌ها", items: [] }
                 : adding.type === "text"
-                  ? { id: newId(), type: "text", area: adding.area, title: "", html: "" }
-                  : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
-    change([...sections, s]);
-    setOpen(s.id);
+                  ? { id, type: "text", title: "", html: "" }
+                  : { id, type: "banner", fileId: null, size: "tall" };
+    const [row, col] = adding.spot.split(":").map(Number);
+    const target = adding.spot === "new" || !rows[row!] ? null : { row: row!, col: col! };
+    commit(
+      [...sections, s],
+      target ? rows.map((r, ri) => (ri === target.row ? { ...r, columns: r.columns.map((c, ci) => (ci === target.col ? [...c, id] : c)) } : r)) : [...rows, { id: newId("r"), layout: "1", columns: [[id]] }],
+    );
+    setOpen(id);
   };
+
+  /** every column a section can be moved to, named as on the page */
+  const spots = rows.flatMap((r, ri) => (isHero(r) ? [] : r.columns.map((_, ci) => ({ value: `${ri}:${ci}`, label: `ردیف ${fa(ri + 1)}${r.columns.length > 1 ? ` · ${colName(r.columns.length, ci)}` : ""}` }))));
 
   const save = async () => {
     const incomplete = sections.some((s) => s.type === "dates" && s.rows.some((r) => !r.label.trim() || !r.date));
@@ -128,8 +198,11 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
     setSaving(true);
     try {
-      await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections } } });
+      // empty rows show nothing; they are dropped rather than saved
+      const kept = rows.filter((r) => r.columns.some((c) => c.length));
+      await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections: sections.map((s) => ({ ...s, area: undefined })), rows: kept } } });
       await qc.invalidateQueries({ queryKey: ["event-admin", slug, eventId] });
+      setRows(kept);
       setDirty(false);
       toast("صفحه همایش ذخیره شد.");
     } catch (e) {
@@ -141,20 +214,80 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
 
   const reset = () => {
     if (!window.confirm("چیدمان به حالت پیش‌فرض برگردد؟ بخش‌های افزوده (مثل بنر) حذف می‌شوند.")) return;
-    const order = ["cover", "header", "details", "description", "registration"];
-    change(
-      sections
-        .filter(isBuiltin)
-        .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))
-        .map((s) => ({ ...s, area: s.type === "registration" ? "side" : "main", hidden: false })),
-    );
+    const kept = sections.filter(isBuiltin).map((s) => ({ ...s, hidden: false }));
+    commit(kept, defaultRows(kept));
   };
+
+  const card = (s: EventPageSection, ri: number, ci: number, i: number, count: number) => (
+    <li
+      key={s.id}
+      draggable={s.type !== "header" && !disabled}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", s.id);
+        e.dataTransfer.effectAllowed = "move";
+        setDrag(s.id);
+      }}
+      onDragEnd={() => setDrag(null)}
+      onDragOver={(e) => {
+        if (drag && drag !== s.id && s.type !== "header") e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!drag || s.type === "header") return;
+        e.preventDefault();
+        e.stopPropagation();
+        place(drag, { row: ri, col: ci }, s.id);
+        setDrag(null);
+      }}
+      className={`rounded-xl border bg-card transition-shadow ${drag === s.id ? "border-primary opacity-50" : "border-border"} ${s.hidden ? "opacity-60" : ""}`}
+    >
+      <div className="flex flex-wrap items-center gap-1.5 px-2 py-2">
+        {s.type !== "header" && <GripVertical aria-hidden className="size-4 shrink-0 cursor-grab text-muted-foreground" />}
+        <span className="min-w-0 flex-1 text-sm font-semibold">
+          {LABEL[s.type]}
+          {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
+          <Summary s={s} />
+        </span>
+        {s.type !== "header" && (
+          <>
+            <Select aria-label={`جابه‌جایی «${LABEL[s.type]}» به`} className="h-8 w-auto max-w-40 text-xs" value={`${ri}:${ci}`} onChange={(e) => place(s.id, e.target.value === "new" ? "new" : { row: +e.target.value.split(":")[0]!, col: +e.target.value.split(":")[1]! })}>
+              {spots.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+              <option value="new">ردیف تازه در انتها</option>
+            </Select>
+            <IconButton label={`بالاتر بردن «${LABEL[s.type]}»`} disabled={i === 0} onClick={() => shift(ri, ci, i, -1)}>
+              <ArrowUp aria-hidden className="size-4" />
+            </IconButton>
+            <IconButton label={`پایین‌تر بردن «${LABEL[s.type]}»`} disabled={i === count - 1} onClick={() => shift(ri, ci, i, 1)}>
+              <ArrowDown aria-hidden className="size-4" />
+            </IconButton>
+          </>
+        )}
+        <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
+          {s.hidden ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
+        </IconButton>
+        {!isBuiltin(s) && (
+          <>
+            <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+              {open === s.id ? "بستن" : "ویرایش"}
+            </Button>
+            <IconButton label={`حذف «${LABEL[s.type]}»`} onClick={() => remove(s.id)}>
+              <Trash2 aria-hidden className="size-4 text-danger" />
+            </IconButton>
+          </>
+        )}
+      </div>
+      {open === s.id && <Editor s={s} slug={slug} eventId={eventId} dates={dates} files={files} onChange={(p) => patch(s.id, p)} />}
+    </li>
+  );
 
   return (
     <div className="flex flex-col gap-5" data-guide="event-page-builder">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
-          جای هر بخش را در صفحه‌ی همایش تعیین کنید. نقشه‌ی زیر همان چیدمان سایت است: بالای صفحه در تمام عرض، و زیر آن ستون اصلی (راست) و ستون کناری (چپ). بخش‌های خود رویداد حذف نمی‌شوند ولی جابه‌جا و پنهان می‌شوند. «سربرگ» همیشه بالای صفحه و در تمام عرض نمایش داده می‌شود و اولین بنرِ «بالای صفحه» (یا تصویر رویداد) تصویر آن می‌شود؛ اگر سربرگ را به ستون کناری ببرید، به‌صورت یک کارت ساده نمایش داده می‌شود.
+          صفحه‌ی همایش از چند ردیف ساخته می‌شود و هر ردیف یک نوار تمام‌عرض در سایت است. برای هر ردیف تعداد و پهنای ستون‌ها و رنگ زمینه را انتخاب کنید و بخش‌ها را با کشیدن (یا فهرست «جابه‌جایی») در هر ستونی که می‌خواهید بگذارید. ستون اول، ستون راست صفحه است. «سربرگ» همیشه یک ردیف کامل است و اولین بنر (یا تصویر رویداد) تصویر آن می‌شود.
         </p>
         <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
           <ExternalLink aria-hidden className="size-4" />
@@ -163,25 +296,101 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
-        <Zone area={AREAS[0]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.55fr)]">
-          <Zone area={AREAS[1]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
-          <Zone area={AREAS[2]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
-        </div>
+        <ol className="flex flex-col gap-4" data-guide="event-page-rows">
+          {rows.map((r, ri) => {
+            const hero = isHero(r);
+            const l = layoutOf(r.layout);
+            return (
+              <li key={r.id} className={`@container rounded-2xl border border-border p-3 ${BG_PREVIEW[r.background ?? "none"]}`}>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold">
+                    ردیف {fa(ri + 1)}
+                    {hero && <span className="ms-2 text-xs font-normal text-muted-foreground">سربرگ صفحه (تمام‌عرض)</span>}
+                  </h3>
+                  <span className="flex-1" />
+                  {!hero && (
+                    <>
+                      <div role="radiogroup" aria-label={`ستون‌های ردیف ${fa(ri + 1)}`} className="flex gap-1">
+                        {LAYOUTS.map((x) => (
+                          <button
+                            key={x.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={r.layout === x.key}
+                            aria-label={x.label}
+                            title={x.label}
+                            onClick={() => setLayout(ri, x.key)}
+                            className={`flex h-8 w-11 cursor-pointer gap-0.5 rounded-lg border p-1 ${r.layout === x.key ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted"}`}
+                          >
+                            {x.cols.map((w, k) => (
+                              <span key={k} style={{ flexGrow: w }} className={`rounded-sm ${r.layout === x.key ? "bg-primary/70" : "bg-muted-foreground/30"}`} />
+                            ))}
+                          </button>
+                        ))}
+                      </div>
+                      <Select aria-label={`زمینه‌ی ردیف ${fa(ri + 1)}`} className="h-8 w-auto max-w-48 text-xs" value={r.background ?? "none"} onChange={(e) => setRow(ri, { background: e.target.value as RowBackground })}>
+                        {BACKGROUNDS.map((b) => (
+                          <option key={b.key} value={b.key}>
+                            {b.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </>
+                  )}
+                  <IconButton label={`بالاتر بردن ردیف ${fa(ri + 1)}`} disabled={ri === 0} onClick={() => moveRow(ri, -1)}>
+                    <ArrowUp aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`پایین‌تر بردن ردیف ${fa(ri + 1)}`} disabled={ri === rows.length - 1} onClick={() => moveRow(ri, 1)}>
+                    <ArrowDown aria-hidden className="size-4" />
+                  </IconButton>
+                  {!hero && (
+                    <IconButton label={r.columns.some((c) => c.length) ? `حذف ردیف ${fa(ri + 1)} (اول بخش‌هایش را جابه‌جا کنید)` : `حذف ردیف ${fa(ri + 1)}`} disabled={r.columns.some((c) => c.length)} onClick={() => removeRow(ri)}>
+                      <Trash2 aria-hidden className="size-4 text-danger" />
+                    </IconButton>
+                  )}
+                </div>
+                <div className={`grid gap-3 ${l.grid}`}>
+                  {r.columns.map((col, ci) => {
+                    const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
+                    return (
+                      <div
+                        key={ci}
+                        onDragOver={(e) => {
+                          if (drag && !hero) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          if (!drag || hero) return;
+                          e.preventDefault();
+                          place(drag, { row: ri, col: ci });
+                          setDrag(null);
+                        }}
+                        className={`min-w-0 rounded-xl ${r.columns.length > 1 ? "border border-dashed border-border p-2" : ""} ${drag && !hero ? "outline-2 outline-dashed outline-primary/40" : ""}`}
+                      >
+                        {r.columns.length > 1 && <p className="mb-1.5 px-1 text-xs text-muted-foreground">{colName(r.columns.length, ci)}</p>}
+                        {items.length === 0 ? (
+                          <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs text-muted-foreground">بخشی را اینجا بکشید</p>
+                        ) : (
+                          <ol className="flex flex-col gap-2">{items.map((s, i) => card(s, ri, ci, i, items.length))}</ol>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <Button variant="secondary" className="self-start" onClick={addRow}>
+          <Rows3 aria-hidden className="size-4" />
+          ردیف تازه
+        </Button>
 
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-dashed border-border p-4" data-guide="event-page-add">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={addTypeId} className="text-sm font-medium">
               بخش تازه
             </label>
-            <Select
-              id={addTypeId}
-              value={adding.type}
-              onChange={(e) => {
-                const a = ADDABLE.find((x) => x.type === e.target.value)!;
-                setAdding({ type: a.type, area: a.area }); // each kind starts where it usually goes
-              }}
-            >
+            <Select id={addTypeId} value={adding.type} onChange={(e) => setAdding({ ...adding, type: e.target.value as AddableType })}>
               {ADDABLE.map((a) => (
                 <option key={a.type} value={a.type}>
                   {a.label}
@@ -190,13 +399,14 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={addAreaId} className="text-sm font-medium">
+            <label htmlFor={addSpotId} className="text-sm font-medium">
               کجای صفحه
             </label>
-            <Select id={addAreaId} value={adding.area} onChange={(e) => setAdding({ ...adding, area: e.target.value as PageArea })}>
-              {AREAS.map((a) => (
-                <option key={a.key} value={a.key}>
-                  {a.label}
+            <Select id={addSpotId} value={adding.spot} onChange={(e) => setAdding({ ...adding, spot: e.target.value })}>
+              <option value="new">ردیف تازه در انتها</option>
+              {spots.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
             </Select>
@@ -221,88 +431,29 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   );
 }
 
-interface ZoneProps {
-  area: (typeof AREAS)[number];
-  sections: EventPageSection[];
-  open: string | null;
-  setOpen: (id: string | null) => void;
-  move: (id: string, dir: -1 | 1) => void;
-  relocate: (id: string, area: PageArea) => void;
-  patch: (id: string, p: Partial<EventPageSection>) => void;
-  onRemove: (id: string) => void;
-  slug: string;
-  eventId: string;
-  dates: EventDates;
-  files: FileMeta;
+/** a short note next to a section's name: how much it holds */
+function Summary({ s }: { s: EventPageSection }) {
+  const note =
+    s.type === "banner" ? (s.fileId ? null : <span className="text-warning">تصویر ندارد</span>)
+    : s.type === "dates" ? (s.rows.length ? `${fa(s.rows.length)} ردیف` : "بدون ردیف")
+    : s.type === "people" ? (s.items.length ? `${fa(s.items.length)} نفر` : "بدون نفر")
+    : s.type === "text" ? s.title?.trim() || (s.html ? "بدون عنوان" : "خالی")
+    : s.type === "announcements" ? (s.items.length ? `${fa(s.items.length)} اطلاعیه` : "بدون اطلاعیه")
+    : s.type === "downloads" ? (s.items.length ? `${fa(s.items.length)} فایل` : "بدون فایل")
+    : s.type === "sponsors" ? (s.items.length ? `${fa(s.items.length)} حامی` : "بدون حامی")
+    : null;
+  return note ? <span className="ms-2 text-xs font-normal text-muted-foreground">{note}</span> : null;
 }
 
-function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, slug, eventId, dates, files }: ZoneProps) {
-  const here = sections.filter((s) => s.area === area.key);
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className="rounded-2xl border border-border bg-muted/30 p-3" data-guide={`event-page-zone-${area.key}`}>
-      <h3 id={headingId} className="px-1 text-sm font-bold">
-        {area.label}
-        <span className="ms-2 text-xs font-normal text-muted-foreground">{area.hint}</span>
-      </h3>
-      {here.length === 0 ? (
-        <p className="mt-2 rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">این بخش از صفحه خالی است.</p>
-      ) : (
-        <ol className="mt-2 flex flex-col gap-2">
-          {here.map((s, i) => (
-            <li key={s.id} className={`rounded-xl border border-border bg-card ${s.hidden ? "opacity-60" : ""}`}>
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="min-w-0 flex-1 text-sm font-semibold">
-                  {LABEL[s.type]}
-                  {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
-                  {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
-                  {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
-                  {s.type === "people" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} نفر` : "بدون نفر"}</span>}
-                  {s.type === "text" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.title?.trim() || (s.html ? "بدون عنوان" : "خالی")}</span>}
-                  {s.type === "announcements" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} اطلاعیه` : "بدون اطلاعیه"}</span>}
-                  {s.type === "downloads" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} فایل` : "بدون فایل"}</span>}
-                  {s.type === "sponsors" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} حامی` : "بدون حامی"}</span>}
-                </span>
-                <Select aria-label={`جای «${LABEL[s.type]}»`} className="h-8 w-auto text-xs" value={s.area} onChange={(e) => relocate(s.id, e.target.value as PageArea)}>
-                  {AREAS.map((a) => (
-                    <option key={a.key} value={a.key}>
-                      {a.label}
-                    </option>
-                  ))}
-                </Select>
-                <IconButton label={`بالاتر بردن «${LABEL[s.type]}»`} disabled={i === 0} onClick={() => move(s.id, -1)}>
-                  <ArrowUp aria-hidden className="size-4" />
-                </IconButton>
-                <IconButton label={`پایین‌تر بردن «${LABEL[s.type]}»`} disabled={i === here.length - 1} onClick={() => move(s.id, 1)}>
-                  <ArrowDown aria-hidden className="size-4" />
-                </IconButton>
-                <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
-                  {s.hidden ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
-                </IconButton>
-                {!isBuiltin(s) && (
-                  <>
-                    <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
-                      {open === s.id ? "بستن" : "ویرایش"}
-                    </Button>
-                    <IconButton label={`حذف «${LABEL[s.type]}»`} onClick={() => onRemove(s.id)}>
-                      <Trash2 aria-hidden className="size-4 text-danger" />
-                    </IconButton>
-                  </>
-                )}
-              </div>
-              {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "people" && open === s.id && <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "text" && open === s.id && <TextEditor s={s} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "announcements" && open === s.id && <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "downloads" && open === s.id && <DownloadsEditor s={s} slug={slug} files={files} onChange={(p) => patch(s.id, p)} />}
-              {s.type === "sponsors" && open === s.id && <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
+function Editor({ s, slug, eventId, dates, files, onChange }: { s: EventPageSection; slug: string; eventId: string; dates: EventDates; files: FileMeta; onChange: (p: Partial<EventPageSection>) => void }) {
+  if (s.type === "banner") return <BannerEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  if (s.type === "dates") return <DatesEditor s={s} dates={dates} onChange={onChange} />;
+  if (s.type === "people") return <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  if (s.type === "text") return <TextEditor s={s} onChange={onChange} />;
+  if (s.type === "announcements") return <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  if (s.type === "downloads") return <DownloadsEditor s={s} slug={slug} files={files} onChange={onChange} />;
+  if (s.type === "sponsors") return <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  return null;
 }
 
 function IconButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
