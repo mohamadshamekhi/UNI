@@ -12,7 +12,7 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -216,6 +216,7 @@ export default function EventPage() {
           banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
+          sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
         };
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
         const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
@@ -337,6 +338,42 @@ function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; even
                 </a>
               ) : (
                 <div className="p-3">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Sponsors and indexing services: a row of logos (the name when there is none), linking out when given. */
+function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: string; eventId: string }) {
+  const headingId = useId();
+  if (!s.items.length) return null;
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
+      <h2 id={headingId} className="text-lg font-bold">
+        {s.title?.trim() || "حامیان و نمایه‌ها"}
+      </h2>
+      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
+        {s.items.map((p, i) => {
+          const body = p.fileId ? (
+            // logos sit on white so dark-mode pages keep their colours
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${p.fileId}`} alt={p.name} title={p.name} loading="lazy" className="max-h-full max-w-full object-contain" />
+          ) : (
+            <span className="text-center text-sm font-semibold leading-6 text-slate-700">{p.name}</span>
+          );
+          const box = "flex h-24 items-center justify-center rounded-2xl border border-border bg-white p-3";
+          return (
+            <li key={i}>
+              {p.link ? (
+                <a href={p.link} target="_blank" rel="noopener noreferrer" aria-label={p.name} className={`${box} transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-primary`}>
+                  {body}
+                </a>
+              ) : (
+                <div className={box}>{body}</div>
               )}
             </li>
           );

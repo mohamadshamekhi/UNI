@@ -613,7 +613,13 @@ export interface PeoplePageSection extends PageSectionBase {
   title?: string;
   items: { name: string; role?: string; fileId: string | null; link?: string }[];
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection;
+/** sponsors and indexing services: logo, name (also the logo's alt text), optional link */
+export interface SponsorsPageSection extends PageSectionBase {
+  type: "sponsors";
+  title?: string;
+  items: { name: string; fileId: string | null; link?: string }[];
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }

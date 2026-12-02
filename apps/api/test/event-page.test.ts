@@ -100,6 +100,20 @@ describe('conference page layout', () => {
     await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${photo}`).expect(404);
   });
 
+  it('sponsor logos show with their names and links; an unnamed sponsor is refused', async () => {
+    const logo = await image(tf);
+    const items = [
+      { name: 'پایگاه استنادی علوم جهان اسلام (ISC)', fileId: logo, link: 'https://isc.ac' },
+      { name: 'انجمن علوم و صنایع غذایی', fileId: null },
+    ];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'sp', type: 'sponsors', area: 'main', title: 'حامیان و نمایه‌ها', items }] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as (Section & { items?: unknown[] })[];
+    expect(sections[0]).toMatchObject({ type: 'sponsors', items });
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${logo}`).expect(200);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'sp', type: 'sponsors', area: 'main', items: [{ name: '', fileId: logo }] }] } }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');
