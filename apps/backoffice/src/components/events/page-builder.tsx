@@ -9,7 +9,7 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
@@ -51,10 +51,12 @@ const LABEL: Record<EventPageSection["type"], string> = {
   downloads: "فایل‌ها برای دانلود",
   announcements: "اطلاعیه‌ها",
   text: "متن آزاد",
+  stats: "آمار (اعداد بزرگ)",
+  cta: "دعوت به اقدام",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text";
+type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta";
 const ADDABLE: { type: AddableType; label: string }[] = [
   { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)" },
   { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)" },
@@ -63,9 +65,11 @@ const ADDABLE: { type: AddableType; label: string }[] = [
   { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)" },
   { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)" },
   { type: "text", label: "متن آزاد (محورها، متن فراخوان…)" },
+  { type: "stats", label: "آمار (۱۲۰ مقاله، ۴۰ سخنران…)" },
+  { type: "cta", label: "دعوت به اقدام (عنوان، یک خط و یک دکمه)" },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text"];
+const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"];
 type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
@@ -174,6 +178,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                 ? { id, type: "announcements", title: "اطلاعیه‌ها", items: [] }
                 : adding.type === "text"
                   ? { id, type: "text", title: "", html: "" }
+                  : adding.type === "stats"
+                  ? { id, type: "stats", title: "در یک نگاه", items: [{ value: "", label: "" }] }
+                  : adding.type === "cta"
+                  ? { id, type: "cta", title: "", target: "register", align: "center" }
                   : { id, type: "banner", fileId: null, size: "tall" };
     const [row, col] = adding.spot.split(":").map(Number);
     const target = adding.spot === "new" || !rows[row!] ? null : { row: row!, col: col! };
@@ -196,6 +204,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     if (sections.some((s) => s.type === "announcements" && s.items.some((a) => !a.title.trim() || !a.date))) return toast("هر اطلاعیه باید عنوان و تاریخ داشته باشد.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => !p.name.trim()))) return toast("نام هر حامی را بنویسید؛ برای کسانی که تصویر را نمی‌بینند هم خوانده می‌شود.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
+    if (sections.some((s) => s.type === "stats" && s.items.some((it) => !it.value.trim() || !it.label.trim()))) return toast("هر عدد «آمار» باید مقدار و عنوان داشته باشد.");
+    if (sections.some((s) => s.type === "cta" && !s.title.trim())) return toast("برای «دعوت به اقدام» یک عنوان بنویسید.");
+    if (sections.some((s) => s.type === "cta" && s.target === "link" && !/^https?:\/\/\S+$/.test(s.link ?? ""))) return toast("نشانی دکمه‌ی «دعوت به اقدام» باید با http:// یا https:// شروع شود.");
     setSaving(true);
     try {
       // empty rows show nothing; they are dropped rather than saved
@@ -447,6 +458,8 @@ function Summary({ s }: { s: EventPageSection }) {
     : s.type === "announcements" ? (s.items.length ? `${fa(s.items.length)} اطلاعیه` : "بدون اطلاعیه")
     : s.type === "downloads" ? (s.items.length ? `${fa(s.items.length)} فایل` : "بدون فایل")
     : s.type === "sponsors" ? (s.items.length ? `${fa(s.items.length)} حامی` : "بدون حامی")
+    : s.type === "stats" ? `${fa(s.items.length)} عدد`
+    : s.type === "cta" ? s.title.trim() || <span className="text-warning">بدون عنوان</span>
     : null;
   return note ? <span className="ms-2 text-xs font-normal text-muted-foreground">{note}</span> : null;
 }
@@ -571,6 +584,8 @@ function Content({ s, slug, eventId, dates, files, onChange }: { s: EventPageSec
   if (s.type === "announcements") return <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
   if (s.type === "downloads") return <DownloadsEditor s={s} slug={slug} files={files} onChange={onChange} />;
   if (s.type === "sponsors") return <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  if (s.type === "stats") return <StatsEditor s={s} onChange={onChange} />;
+  if (s.type === "cta") return <CtaEditor s={s} onChange={onChange} />;
   return null;
 }
 
@@ -1108,6 +1123,66 @@ function TextEditor({ s, onChange }: { s: TextPageSection; onChange: (p: Partial
         </span>
         <RichText id={`${bodyId}-body`} labelledBy={bodyId} value={s.html} onChange={(html) => onChange({ html })} />
       </div>
+    </div>
+  );
+}
+
+function StatsEditor({ s, onChange }: { s: StatsPageSection; onChange: (p: Partial<StatsPageSection>) => void }) {
+  const setItem = (i: number, p: Partial<StatsPageSection["items"][number]>) => onChange({ items: s.items.map((it, j) => (j === i ? { ...it, ...p } : it)) });
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش" hint="اختیاری؛ مثلاً «همایش در یک نگاه».">
+        {(p) => <Input {...p} value={s.title ?? ""} maxLength={120} onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <ol className="flex flex-col gap-2">
+        {s.items.map((it, i) => {
+          const n = fa(i + 1);
+          return (
+            <li key={i} className="grid items-end gap-2 rounded-xl border border-border p-2 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <Input aria-label={`عدد ${n}`} placeholder="۱۲۰+" value={it.value} maxLength={20} onChange={(e) => setItem(i, { value: e.target.value })} />
+              <Input aria-label={`عنوان عدد ${n}`} placeholder="مقاله‌ی پذیرفته‌شده" value={it.label} maxLength={80} onChange={(e) => setItem(i, { label: e.target.value })} />
+              <Input aria-label={`توضیح عدد ${n}`} placeholder="توضیح (اختیاری)" value={it.note ?? ""} maxLength={120} onChange={(e) => setItem(i, { note: e.target.value || undefined })} />
+              <IconButton label={`حذف عدد ${n}`} onClick={() => onChange({ items: s.items.filter((_, j) => j !== i) })}>
+                <Trash2 aria-hidden className="size-4 text-danger" />
+              </IconButton>
+            </li>
+          );
+        })}
+      </ol>
+      <Button size="sm" variant="secondary" className="self-start" disabled={s.items.length >= 8} onClick={() => onChange({ items: [...s.items, { value: "", label: "" }] })}>
+        <Plus aria-hidden className="size-4" />
+        عدد تازه {s.items.length >= 8 && "(حداکثر ۸)"}
+      </Button>
+    </div>
+  );
+}
+
+function CtaEditor({ s, onChange }: { s: CtaPageSection; onChange: (p: Partial<CtaPageSection>) => void }) {
+  return (
+    <div className="grid gap-4 border-t border-border px-3 py-3 sm:grid-cols-2">
+      <Field label="عنوان" required className="sm:col-span-2">
+        {(p) => <Input {...p} value={s.title} maxLength={160} placeholder="جای خود را در همایش رزرو کنید" onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <Field label="متن کوتاه" className="sm:col-span-2">
+        {(p) => <Textarea {...p} value={s.body ?? ""} maxLength={500} className="min-h-20" onChange={(e) => onChange({ body: e.target.value || undefined })} />}
+      </Field>
+      <Field label="دکمه به کجا برود" hint="دکمه‌ی ثبت‌نام و مقاله فقط وقتی دیده می‌شود که ثبت‌نام یا فراخوان باز باشد.">
+        {(p) => (
+          <Select {...p} value={s.target} onChange={(e) => onChange({ target: e.target.value as CtaPageSection["target"] })}>
+            <option value="register">ثبت‌نام در رویداد</option>
+            <option value="call">ارسال مقاله</option>
+            <option value="link">یک نشانی اینترنتی</option>
+          </Select>
+        )}
+      </Field>
+      <Field label="متن دکمه" hint="خالی یعنی متن پیش‌فرض («ثبت‌نام»، «ارسال مقاله»…).">
+        {(p) => <Input {...p} value={s.buttonLabel ?? ""} maxLength={40} onChange={(e) => onChange({ buttonLabel: e.target.value || undefined })} />}
+      </Field>
+      {s.target === "link" && (
+        <Field label="نشانی" required className="sm:col-span-2">
+          {(p) => <Input {...p} dir="ltr" type="url" placeholder="https://" value={s.link ?? ""} maxLength={500} onChange={(e) => onChange({ link: e.target.value || undefined })} />}
+        </Field>
+      )}
     </div>
   );
 }

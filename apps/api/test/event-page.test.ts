@@ -209,4 +209,18 @@ describe('conference page layout', () => {
     await bad({ ...header, primaryLabel: '   ' }).expect(400);
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
+
+  it('stats show big numbers and a call to action points to registration, the call or a web address', async () => {
+    const stats = { id: 'st', type: 'stats', title: 'همایش در یک نگاه', items: [{ value: '۱۲۰+', label: 'مقاله' }, { value: '۴۰', label: 'سخنران', note: 'از ۱۲ دانشگاه' }] };
+    const cta = { id: 'go', type: 'cta', title: 'جای خود را رزرو کنید', body: 'ظرفیت محدود است.', buttonLabel: 'ثبت‌نام', target: 'register' };
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [stats, cta] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as Section[];
+    expect(sections.slice(0, 2)).toMatchObject([stats, cta]);
+    const bad = (sec: Record<string, unknown>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [sec] } });
+    await bad({ ...stats, items: [{ value: '', label: 'مقاله' }] }).expect(400);
+    await bad({ ...cta, target: 'link' }).expect(400);
+    await bad({ ...cta, title: '  ' }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ ...cta, target: 'link', link: 'https://example.com/program.pdf' }] } }).expect(200);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
 });

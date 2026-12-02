@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Megaphone, Users, Video, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, CalendarClock, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Megaphone, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
-import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop, HeroCurve } from "@/components/site/sections";
 
@@ -571,6 +571,56 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
         </ol>
       )}
     </Shell>
+  );
+}
+
+export function Stats({ s }: { s: StatsPageSection }) {
+  const look = useContext(LookContext);
+  if (!s.items.length) return null;
+  const center = look.align === "center";
+  return (
+    <Shell icon={BarChart3} title={s.title?.trim() || undefined}>
+      <dl className={`grid grid-cols-2 gap-x-6 gap-y-8 ${s.items.length >= 4 ? "md:grid-cols-4" : s.items.length === 3 ? "md:grid-cols-3" : ""}`}>
+        {s.items.map((it, i) => (
+          <div key={i} className={`flex flex-col gap-1 border-s-2 border-gold/60 ps-4 ${center ? "items-center border-s-0 ps-0 text-center" : ""}`}>
+            <dt className="order-2 text-sm font-semibold text-muted-foreground [.hero-band_&]:text-white/75">{it.label}</dt>
+            <dd className="order-1 tabular text-4xl leading-tight font-black text-primary sm:text-5xl [.hero-band_&]:text-gold-bright">{toFaDigits(it.value)}</dd>
+            {it.note && <dd className="order-3 text-xs text-muted-foreground [.hero-band_&]:text-white/60">{it.note}</dd>}
+          </div>
+        ))}
+      </dl>
+    </Shell>
+  );
+}
+
+/** A banner-like call to action; the button goes to registration, the call for papers or a web address. */
+export function Cta({ s, href }: { s: CtaPageSection; href: string | null }) {
+  const look = useContext(LookContext);
+  const center = look.align !== "start";
+  const plain = look.variant === "plain";
+  const label = s.buttonLabel?.trim() || (s.target === "call" ? "ارسال مقاله" : s.target === "register" ? "ثبت‌نام" : "بیشتر بدانید");
+  const external = s.target === "link";
+  return (
+    <section className={`relative isolate overflow-hidden ${plain ? "py-4 text-inherit!" : "hero-band rounded-[1.75rem] px-6 py-12 text-white! shadow-[0_30px_60px_-30px_rgb(15_23_42/0.6)] sm:px-12"}`}>
+      {!plain && <HeroBackdrop />}
+      <div className={`relative flex flex-col gap-4 ${center ? "items-center text-center" : ""}`}>
+        {look.eyebrow && <p className={`text-sm font-bold ${plain ? "text-primary [.hero-band_&]:text-gold-bright" : "text-gold-bright"}`}>{look.eyebrow}</p>}
+        <h2 className="max-w-3xl text-2xl leading-[1.5] font-black text-balance sm:text-3xl">{s.title}</h2>
+        {(s.body || look.intro) && <p className={`max-w-2xl leading-8 ${plain ? "text-muted-foreground [.hero-band_&]:text-white/75" : "text-white/80"}`}>{s.body || look.intro}</p>}
+        {href &&
+          (external ? (
+            <a href={href} target="_blank" rel="noopener" className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-gold-bright px-6 text-sm font-bold text-[#1a1440] shadow-lg transition-transform hover:-translate-y-0.5 motion-reduce:transform-none">
+              {label}
+              <ExternalLink aria-hidden className="size-4" />
+            </a>
+          ) : (
+            <a href={href} className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-gold-bright px-6 text-sm font-bold text-[#1a1440] shadow-lg transition-transform hover:-translate-y-0.5 motion-reduce:transform-none">
+              {label}
+              <ArrowLeft aria-hidden className="size-4" />
+            </a>
+          ))}
+      </div>
+    </section>
   );
 }
 

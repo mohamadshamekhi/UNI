@@ -655,7 +655,25 @@ export interface TextPageSection extends PageSectionBase {
   title?: string;
   html: string;
 }
+/** big numbers: «۱۲۰ مقاله»، «۴۰ سخنران» */
+export interface StatsPageSection extends PageSectionBase {
+  type: "stats";
+  title?: string;
+  items: { value: string; label: string; note?: string }[];
+}
+/** a call to action: heading, a line and one button */
+export interface CtaPageSection extends PageSectionBase {
+  type: "cta";
+  title: string;
+  body?: string;
+  buttonLabel?: string;
+  /** the registration box, the call for papers, or a web address */
+  target: "register" | "call" | "link";
+  link?: string;
+}
 export type EventPageSection =
+  | StatsPageSection
+  | CtaPageSection
   | TextPageSection
   | BuiltinPageSection
   | BannerPageSection

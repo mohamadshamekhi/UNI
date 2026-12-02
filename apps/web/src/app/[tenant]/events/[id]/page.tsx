@@ -13,7 +13,7 @@ import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
 import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
-import { About, Announcements, Band, Banner, Downloads, Framed, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
+import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -218,6 +218,13 @@ export default function EventPage() {
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
           text: (sec) => (sec.type === "text" ? <FreeText s={sec} /> : null),
+          stats: (sec) => (sec.type === "stats" ? <Stats s={sec} /> : null),
+          cta: (sec) => {
+            if (sec.type !== "cta") return null;
+            // a button only where it leads somewhere now (registration open, call open)
+            const href = sec.target === "link" ? (sec.link ?? null) : sec.target === "call" ? (e.callForPapers?.open ? "#call" : null) : e.registration.open && !(e.mine && e.mine.status !== "cancelled") ? "#register" : null;
+            return <Cta s={sec} href={href} />;
+          },
           announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
           downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
@@ -226,7 +233,7 @@ export default function EventPage() {
         const rows = (e.page?.rows ?? [])
           .map((r) => ({ ...r, columns: r.columns.map((col) => col.map((id) => byId.get(id)).filter((sec): sec is EventPageSection => !!sec && (sec.type === "header" || !!blocks[sec.type]?.(sec)))) }))
           .filter((r) => r.columns.some((c) => c.length));
-        const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن" };
+        const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن", stats: "در یک نگاه" };
         const navItems = rows
           .flatMap((r) => r.columns.flat())
           .filter((sec) => NAV[sec.type])
@@ -295,4 +302,4 @@ export default function EventPage() {
 /** the narrow column of a two-thirds / one-third row stays in view while the wide one scrolls */
 const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);
 /** blocks drawn in the shared section frame (they take the heading, eyebrow and intro themselves) */
-const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text"]);
+const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"]);

@@ -123,6 +123,28 @@ const sectionSchema = z.union([
     })
     .strict(),
   z.object({ ...common, type: z.literal('text'), title: z.string().max(120).optional(), html: z.string().max(50_000) }).strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('stats'),
+      title: z.string().max(120).optional(),
+      items: z
+        .array(z.object({ value: z.string().trim().min(1).max(20), label: z.string().trim().min(1).max(80), note: z.string().max(120).optional() }).strict())
+        .max(8),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('cta'),
+      title: z.string().trim().min(1).max(160),
+      body: z.string().max(500).optional(),
+      buttonLabel: z.string().max(40).optional(),
+      target: z.enum(['register', 'call', 'link']),
+      link: z.string().url().max(500).optional(),
+    })
+    .strict()
+    .refine((s) => s.target !== 'link' || !!s.link, { message: 'a link button needs its web address', path: ['link'] }),
 ]);
 export const ROW_LAYOUTS = ['1', '1-1', '2-1', '1-2', '1-1-1'] as const;
 export const ROW_BACKGROUNDS = ['none', 'soft', 'brand'] as const;
