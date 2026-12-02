@@ -33,6 +33,25 @@ const sectionSchema = z.union([
         .max(20),
     })
     .strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('people'),
+      title: z.string().max(120).optional(),
+      items: z
+        .array(
+          z
+            .object({
+              name: z.string().trim().min(1).max(120),
+              role: z.string().max(160).optional(),
+              fileId: z.string().uuid().nullable(),
+              link: z.string().url().max(500).optional(),
+            })
+            .strict(),
+        )
+        .max(30),
+    })
+    .strict(),
 ]);
 export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
 
@@ -58,5 +77,9 @@ export function normalizePage(page: EventPage | null | undefined): EventPage {
 
 /** Images and files the page shows; only these (and the cover) are served publicly. */
 export function pageFileIds(page: EventPage | null | undefined): string[] {
-  return (page?.sections ?? []).flatMap((s) => (s.type === 'banner' && s.fileId ? [s.fileId] : []));
+  return (page?.sections ?? []).flatMap((s) => {
+    if (s.type === 'banner') return s.fileId ? [s.fileId] : [];
+    if (s.type === 'people') return s.items.flatMap((p) => (p.fileId ? [p.fileId] : []));
+    return [];
+  });
 }

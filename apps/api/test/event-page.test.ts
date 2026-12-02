@@ -82,6 +82,24 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('speakers show with their photos; a photo from elsewhere or a missing name is refused', async () => {
+    const photo = await image(tf);
+    const items = [
+      { name: 'دکتر سارا رضایی', role: 'دبیر علمی همایش', fileId: photo, link: 'https://example.com/rezaei' },
+      { name: 'دکتر علی محمدی', role: 'سخنران کلیدی', fileId: null },
+    ];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'p1', type: 'people', area: 'main', title: 'سخنرانان', items }] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as (Section & { items?: unknown[] })[];
+    expect(sections[0]).toMatchObject({ type: 'people', title: 'سخنرانان', items });
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${photo}`).expect(200);
+    const bad = (item: Record<string, unknown>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'p1', type: 'people', area: 'main', items: [item] }] } });
+    await bad({ name: '  ', fileId: null }).expect(400);
+    await bad({ name: 'بدون لینک درست', fileId: null, link: 'not a url' }).expect(400);
+    await bad({ name: 'عکس دانشگاه دیگر', fileId: await image(other) }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${photo}`).expect(404);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');

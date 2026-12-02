@@ -607,7 +607,13 @@ export interface DatesPageSection extends PageSectionBase {
   title?: string;
   rows: { label: string; date: string; note?: string }[];
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection;
+/** speakers / secretaries: photo, name, role, optional link */
+export interface PeoplePageSection extends PageSectionBase {
+  type: "people";
+  title?: string;
+  items: { name: string; role?: string; fileId: string | null; link?: string }[];
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }

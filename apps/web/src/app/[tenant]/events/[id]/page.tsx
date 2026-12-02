@@ -12,7 +12,7 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -215,6 +215,7 @@ export default function EventPage() {
           ),
           banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
+          people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
         };
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
         const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
@@ -297,6 +298,50 @@ function KeyDates({ s }: { s: DatesPageSection }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** Speakers / secretaries: photo (or initials), name, role; the card links out when given a link. */
+function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; eventId: string }) {
+  const headingId = useId();
+  if (!s.items.length) return null;
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
+        <Users aria-hidden className="size-5 text-primary" />
+        {s.title?.trim() || "سخنرانان"}
+      </h2>
+      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+        {s.items.map((p, i) => {
+          const initials = p.name.replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "").split(/\s+/).slice(0, 2).map((w) => w[0]).join("\u200c");
+          const body = (
+            <>
+              <span className="mx-auto grid size-24 place-items-center overflow-hidden rounded-full bg-muted text-xl font-black text-muted-foreground ring-4 ring-card">
+                {p.fileId ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${p.fileId}`} alt="" loading="lazy" className="size-full object-cover" />
+                ) : (
+                  <span aria-hidden>{initials}</span>
+                )}
+              </span>
+              <span className="mt-3 block font-bold leading-7">{p.name}</span>
+              {p.role && <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">{p.role}</span>}
+            </>
+          );
+          return (
+            <li key={i} className="text-center">
+              {p.link ? (
+                <a href={p.link} target="_blank" rel="noopener noreferrer" className="block rounded-2xl p-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary">
+                  {body}
+                </a>
+              ) : (
+                <div className="p-3">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

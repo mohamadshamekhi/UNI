@@ -1,14 +1,14 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, ImagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { BannerPageSection, DatesPageSection, EventPage, EventPageSection, PageArea } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection } from "@uni/shared/types";
 import { uploadFile } from "@/components/news/upload";
 
 /**
@@ -31,16 +31,18 @@ const LABEL: Record<EventPageSection["type"], string> = {
   registration: "ثبت‌نام و فراخوان مقاله",
   banner: "بنر",
   dates: "تاریخ‌های مهم",
+  people: "سخنرانان / دبیران",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates";
+type AddableType = "banner" | "dates" | "people";
 const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
   { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
   { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
+  { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)", area: "main" },
 ];
 
-const isBuiltin = (s: EventPageSection) => s.type !== "banner" && s.type !== "dates";
+const isBuiltin = (s: EventPageSection) => s.type !== "banner" && s.type !== "dates" && s.type !== "people";
 
 /** Dates already set on the event, offered as key-date rows. */
 export interface EventDates {
@@ -88,7 +90,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }:
     const s: EventPageSection =
       adding.type === "dates"
         ? { id: newId(), type: "dates", area: adding.area, title: "تاریخ‌های مهم", rows: [] }
-        : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
+        : adding.type === "people"
+          ? { id: newId(), type: "people", area: adding.area, title: "سخنرانان", items: [] }
+          : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
     change([...sections, s]);
     setOpen(s.id);
   };
@@ -96,6 +100,8 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }:
   const save = async () => {
     const incomplete = sections.some((s) => s.type === "dates" && s.rows.some((r) => !r.label.trim() || !r.date));
     if (incomplete) return toast("هر ردیف «تاریخ‌های مهم» باید عنوان و تاریخ داشته باشد.");
+    if (sections.some((s) => s.type === "people" && s.items.some((p) => !p.name.trim()))) return toast("نام هر سخنران یا دبیر را بنویسید.");
+    if (sections.some((s) => s.type === "people" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند سخنران باید با http:// یا https:// شروع شود.");
     setSaving(true);
     try {
       await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections } } });
@@ -226,6 +232,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                   {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
                   {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
                   {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
+                  {s.type === "people" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} نفر` : "بدون نفر"}</span>}
                 </span>
                 <Select aria-label={`جای «${LABEL[s.type]}»`} className="h-8 w-auto text-xs" value={s.area} onChange={(e) => relocate(s.id, e.target.value as PageArea)}>
                   {AREAS.map((a) => (
@@ -256,6 +263,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
               </div>
               {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
+              {s.type === "people" && open === s.id && <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
             </li>
           ))}
         </ol>
@@ -388,6 +396,102 @@ function DatesEditor({ s, dates, onChange }: { s: DatesPageSection; dates: Event
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+type Person = PeoplePageSection["items"][number];
+
+function PeopleEditor({ s, slug, eventId, onChange }: { s: PeoplePageSection; slug: string; eventId: string; onChange: (p: Partial<PeoplePageSection>) => void }) {
+  const toast = useToast();
+  const uid = useId();
+  // local previews of photos chosen in this visit (saved ones load from the page's public file route)
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState<number | null>(null);
+  const items = s.items;
+  const setItems = (next: Person[]) => onChange({ items: next });
+  const setItem = (i: number, p: Partial<Person>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const swap = (i: number, j: number) => {
+    const next = [...items];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setItems(next);
+  };
+  const photo = (p: Person) => (p.fileId ? (previews[p.fileId] ?? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${p.fileId}`) : null);
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="سخنرانان" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      {items.length === 0 ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز کسی اضافه نشده است.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {items.map((p, i) => {
+            const n = (i + 1).toLocaleString("fa-IR");
+            const src = photo(p);
+            return (
+              <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl border border-border p-3">
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className="grid size-16 place-items-center overflow-hidden rounded-full bg-muted text-muted-foreground">
+                    {src ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={src} alt="" className="size-full object-cover" />
+                    ) : (
+                      <UserRound aria-hidden className="size-7" />
+                    )}
+                  </span>
+                  <label className="cursor-pointer text-xs text-primary underline">
+                    {uploading === i ? "در حال بارگذاری…" : p.fileId ? "تعویض عکس" : "افزودن عکس"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      aria-label={`عکس نفر ${n}`}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setUploading(i);
+                        void uploadFile(slug, f, "news_image")
+                          .then(
+                            (m) => {
+                              setPreviews((x) => ({ ...x, [m.id]: URL.createObjectURL(f) }));
+                              setItem(i, { fileId: m.id });
+                            },
+                            (err) => toast(errorMessage(err)),
+                          )
+                          .finally(() => setUploading(null));
+                      }}
+                    />
+                  </label>
+                  {p.fileId && (
+                    <button type="button" className="cursor-pointer text-xs text-danger" onClick={() => setItem(i, { fileId: null })}>
+                      حذف عکس
+                    </button>
+                  )}
+                </div>
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                  <Input aria-label={`نام نفر ${n}`} placeholder="نام و نام خانوادگی (مثلاً: دکتر سارا رضایی)" value={p.name} maxLength={120} aria-invalid={!p.name.trim() || undefined} onChange={(e) => setItem(i, { name: e.target.value })} />
+                  <Input aria-label={`سمت نفر ${n}`} placeholder="سمت (مثلاً: دبیر علمی همایش)" value={p.role ?? ""} maxLength={160} onChange={(e) => setItem(i, { role: e.target.value || undefined })} />
+                  <Input aria-label={`پیوند نفر ${n}`} id={`${uid}-l${i}`} className="sm:col-span-2" dir="ltr" type="url" placeholder="https://… (اختیاری؛ صفحه‌ی شخصی یا رزومه)" value={p.link ?? ""} maxLength={500} onChange={(e) => setItem(i, { link: e.target.value || undefined })} />
+                </div>
+                <div className="flex items-center gap-1">
+                  <IconButton label={`بالاتر بردن نفر ${n}`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
+                    <ArrowUp aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`پایین‌تر بردن نفر ${n}`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)}>
+                    <ArrowDown aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`حذف نفر ${n}`} onClick={() => setItems(items.filter((_, j) => j !== i))}>
+                    <Trash2 aria-hidden className="size-4 text-danger" />
+                  </IconButton>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <Button size="sm" variant="secondary" className="self-start" disabled={items.length >= 30} onClick={() => setItems([...items, { name: "", fileId: null }])}>
+        <Plus aria-hidden className="size-4" />
+        افزودن نفر
+      </Button>
     </div>
   );
 }
