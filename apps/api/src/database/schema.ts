@@ -733,7 +733,8 @@ export type PaperCallStatus = 'none' | 'pending' | 'approved' | 'rejected';
 export type PageArea = 'top' | 'main' | 'side';
 interface PageSectionBase {
   id: string;
-  area: PageArea;
+  /** first layout (three areas); kept so old pages convert to rows */
+  area?: PageArea;
   hidden?: boolean;
 }
 /** the event's own blocks: they move and hide but always exist */
@@ -791,8 +792,20 @@ export type EventPageSection =
   | SponsorsPageSection
   | DownloadsPageSection
   | AnnouncementsPageSection;
+/** column split of a row: "2-1" = two-thirds + one-third (RTL: the wide one on the right) */
+export type RowLayout = '1' | '1-1' | '2-1' | '1-2' | '1-1-1';
+export type RowBackground = 'none' | 'soft' | 'brand';
+/** a full-width band of the page: its columns hold section ids, top to bottom */
+export interface PageRow {
+  id: string;
+  layout: RowLayout;
+  background?: RowBackground;
+  columns: string[][];
+}
 export interface EventPage {
   sections: EventPageSection[];
+  /** always present when read from the API (older pages are converted) */
+  rows?: PageRow[];
 }
 
 export interface PaperFlow {

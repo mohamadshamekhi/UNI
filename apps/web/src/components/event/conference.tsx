@@ -6,7 +6,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
-import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, PeoplePageSection, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, PeoplePageSection, RowBackground, RowLayout, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop, HeroCurve } from "@/components/site/sections";
 
@@ -33,12 +33,12 @@ function useNow() {
 
 // ─── hero ──────────────────────────────────────────────────────────────────
 
-export function Hero({ e, slug, image, subtitle, cta }: { e: EventDetail; slug: string; image: string | null; subtitle?: string; cta: ReactNode }) {
+export function Hero({ e, slug, image, subtitle, cta, first = true }: { e: EventDetail; slug: string; image: string | null; subtitle?: string; cta: ReactNode; first?: boolean }) {
   const st = EVENT_STATUS[e.status];
   return (
     // full-bleed band under the site header (negative margins: direction-free and sticky-safe); the
     // site layout clips the scrollbar-width overflow
-    <section aria-labelledby="event-title" className="hero-band relative isolate -mt-12 mx-[calc(50%-50vw)] overflow-hidden text-white">
+    <section aria-labelledby="event-title" className={`hero-band relative isolate mx-[calc(50%-50vw)] overflow-hidden text-white ${first ? "-mt-12" : ""}`}>
       <HeroBackdrop />
       {/* keeps the text side dark enough for white type whatever the aurora drifts behind it */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-l from-[#06122e]/85 via-[#06122e]/45 to-transparent" />
@@ -194,6 +194,32 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
         ))}
       </ul>
     </nav>
+  );
+}
+
+// ─── page rows ─────────────────────────────────────────────────────────────
+
+const GRID: Record<RowLayout, string> = {
+  "1": "",
+  "1-1": "lg:grid-cols-2",
+  "2-1": "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+  "1-2": "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
+  "1-1-1": "md:grid-cols-3",
+};
+const BG: Record<RowBackground, string> = {
+  none: "",
+  soft: "bg-muted/50 border-y border-border/60",
+  brand: "hero-band text-white [&_section]:text-foreground",
+};
+
+/** One organiser row: a full-width band with its columns laid out inside the page width. */
+export function Band({ layout, background = "none", children }: { layout: RowLayout; background?: RowBackground; children: ReactNode }) {
+  const tinted = background !== "none";
+  return (
+    <div className={`relative isolate mx-[calc(50%-50vw)] ${BG[background]} ${tinted ? "my-6 py-12" : "py-5"}`}>
+      {background === "brand" && <HeroBackdrop />}
+      <div className={`relative mx-auto grid w-full max-w-6xl items-start gap-8 px-4 ${GRID[layout]}`}>{children}</div>
+    </div>
   );
 }
 

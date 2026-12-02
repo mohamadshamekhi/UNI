@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, FileText } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
 import { fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
 import { REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
@@ -12,8 +12,8 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
-import { About, Announcements, Banner, CompactTitle, Downloads, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
+import type { BannerPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
+import { About, Announcements, Band, Banner, Downloads, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -76,8 +76,9 @@ export default function EventPage() {
         // the title block becomes the page hero (unless moved to the side column); the first banner
         // at the top of the page — or else the event's cover — is its picture
         const header = visible.find((sec) => sec.type === "header");
-        const heroOn = !!header && header.area !== "side";
-        const heroBanner = heroOn ? (visible.find((sec) => sec.type === "banner" && sec.area === "top") as BannerPageSection | undefined) : undefined;
+        const heroOn = !!header;
+        // until the hero has its own picture setting, the page's first banner is its picture
+        const heroBanner = heroOn ? (visible.find((sec) => sec.type === "banner") as BannerPageSection | undefined) : undefined;
         const coverInHero = heroOn && !heroBanner?.fileId && !!e.coverFileId;
         const heroImage = heroBanner?.fileId ? fileUrl(slug, e.id, heroBanner.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
         const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
@@ -86,7 +87,7 @@ export default function EventPage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={`/api/proxy/v1/tenants/${slug}/events/${e.id}/cover`} alt="" className="aspect-[16/9] w-full rounded-[1.75rem] object-cover" />
             ),
-          header: () => (heroOn ? null : <CompactTitle e={e} />),
+          header: () => null,
           details: () => <Facts e={e} />,
           description: () => e.descriptionHtml && <About html={e.descriptionHtml} />,
           registration: () => (
@@ -224,19 +225,14 @@ export default function EventPage() {
           announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
           downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
-        const order: PageArea[] = ["top", "main", "side"];
-        const shown = order.flatMap((a) => visible.filter((sec) => sec.area === a && blocks[sec.type]?.(sec)));
-        const area = (a: PageArea) =>
-          shown
-            .filter((sec) => sec.area === a)
-            .map((sec) => (
-              <div key={sec.id} id={`s-${sec.id}`} className="min-w-0 scroll-mt-36">
-                {blocks[sec.type]!(sec)}
-              </div>
-            ));
-        const side = area("side");
+        // the organiser's rows (panel → «صفحه همایش»): bands of columns holding sections
+        const byId = new Map(visible.map((sec) => [sec.id, sec] as const));
+        const rows = (e.page?.rows ?? [])
+          .map((r) => ({ ...r, columns: r.columns.map((col) => col.map((id) => byId.get(id)).filter((sec): sec is EventPageSection => !!sec && (sec.type === "header" || !!blocks[sec.type]?.(sec)))) }))
+          .filter((r) => r.columns.some((c) => c.length));
         const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن" };
-        const navItems = shown
+        const navItems = rows
+          .flatMap((r) => r.columns.flat())
           .filter((sec) => NAV[sec.type])
           .map((sec) => ({ id: `s-${sec.id}`, label: ("title" in sec && sec.title?.trim()) || NAV[sec.type]! }));
         const cfp = e.callForPapers;
@@ -258,28 +254,47 @@ export default function EventPage() {
             )}
           </>
         );
+        const heroFirst = rows[0]?.columns[0]?.[0]?.type === "header";
         return (
-          // the hero and the section bar run full width (clipped by the site layout)
-          <div className="flex w-full flex-col gap-8 pb-6">
-            {heroOn ? (
-              <Hero e={e} slug={slug} image={heroImage} subtitle={heroBanner?.subtitle} cta={cta} />
-            ) : (
-              <Link href={`/${slug}/events`} className="mx-auto inline-flex w-full max-w-6xl items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          // bands run full width (clipped by the site layout)
+          <div className="flex w-full flex-col pb-6">
+            {!heroFirst && (
+              <Link href={`/${slug}/events`} className="mx-auto mb-6 inline-flex w-full max-w-6xl items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
                 <ArrowRight aria-hidden className="size-4" />
                 همه رویدادها
               </Link>
             )}
-            <SectionNav items={navItems} />
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
-              {area("top")}
-              <div className={side.length ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]" : "flex flex-col"}>
-                <article className="flex min-w-0 flex-col gap-8">{area("main")}</article>
-                {side.length > 0 && <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-32">{side}</div>}
-              </div>
-            </div>
+            {!heroFirst && <SectionNav items={navItems} />}
+            {rows.map((r, i) => {
+              const only = r.columns.flat();
+              if (only.length === 1 && only[0]!.type === "header") {
+                return (
+                  <Fragment key={r.id}>
+                    <Hero e={e} slug={slug} image={heroImage} subtitle={heroBanner?.subtitle} cta={cta} first={i === 0} />
+                    {i === 0 && <SectionNav items={navItems} />}
+                  </Fragment>
+                );
+              }
+              return (
+                <Band key={r.id} layout={r.layout} background={r.background}>
+                  {r.columns.map((col, c) => (
+                    <div key={c} className={`flex min-w-0 flex-col gap-8 ${narrow(r.layout, c) ? "lg:sticky lg:top-32 lg:self-start" : ""}`}>
+                      {col.map((sec) => (
+                        <div key={sec.id} id={`s-${sec.id}`} className="min-w-0 scroll-mt-36">
+                          {blocks[sec.type]!(sec)}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </Band>
+              );
+            })}
           </div>
         );
       }}
     </QueryView>
   );
 }
+
+/** the narrow column of a two-thirds / one-third row stays in view while the wide one scrolls */
+const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);

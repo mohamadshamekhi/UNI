@@ -158,6 +158,31 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('rows: old pages convert from their areas; rows keep every section once and the hero alone', async () => {
+    type Row = { id: string; layout: string; columns: string[][]; background?: string };
+    // standard page → hero row, then main + side as two-thirds / one-third
+    const std = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.rows as Row[];
+    expect(std).toEqual([
+      { id: 'r-hero', layout: '1', columns: [['header']] },
+      { id: 'r-main', layout: '2-1', columns: [['cover', 'details', 'description'], ['registration']] },
+    ]);
+    const rows = [
+      { id: 'a', layout: '1-1', background: 'soft', columns: [['details', 'header'], ['registration', 'ghost'], ['description']] }, // 3rd column folds into the 2nd
+      { id: 'a', layout: '1', columns: [['cover']] }, // duplicate row id dropped
+      { id: 'b', layout: '1-1-1', columns: [['details']] }, // already placed → removed here; columns padded
+    ];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [], rows } }).expect(200);
+    const got = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.rows as Row[];
+    expect(got).toEqual([
+      { id: 'a-hero', layout: '1', columns: [['header']] },
+      { id: 'a', layout: '1-1', background: 'soft', columns: [['details'], ['registration', 'description']] },
+      { id: 'b', layout: '1-1-1', columns: [[], [], []] },
+      { id: 'r-rest', layout: '1', columns: [['cover']] },
+    ]);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [], rows: [{ id: 'x', layout: '4', columns: [] }] } }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');

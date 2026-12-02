@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { EventPage, EventPageSection, PageArea } from '../../database/schema.js';
+import type { EventPage, EventPageSection, PageArea, PageRow, RowLayout } from '../../database/schema.js';
 import { cleanHtml } from './html.js';
 
 /**
@@ -12,7 +12,8 @@ export const PAGE_AREAS = ['top', 'main', 'side'] as const;
 export const BUILTIN_SECTIONS = ['header', 'cover', 'details', 'description', 'registration'] as const;
 type Builtin = (typeof BUILTIN_SECTIONS)[number];
 
-const common = { id: z.string().min(1).max(40), area: z.enum(PAGE_AREAS), hidden: z.boolean().optional() };
+// `area` is the first layout (three areas); rows replaced it and old pages are converted on read
+const common = { id: z.string().min(1).max(40), area: z.enum(PAGE_AREAS).optional(), hidden: z.boolean().optional() };
 const sectionSchema = z.union([
   z.object({ ...common, type: z.enum(BUILTIN_SECTIONS) }).strict(),
   z
@@ -102,7 +103,18 @@ const sectionSchema = z.union([
     .strict(),
   z.object({ ...common, type: z.literal('text'), title: z.string().max(120).optional(), html: z.string().max(50_000) }).strict(),
 ]);
-export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
+export const ROW_LAYOUTS = ['1', '1-1', '2-1', '1-2', '1-1-1'] as const;
+export const ROW_BACKGROUNDS = ['none', 'soft', 'brand'] as const;
+const COLUMNS: Record<RowLayout, number> = { '1': 1, '1-1': 2, '2-1': 2, '1-2': 2, '1-1-1': 3 };
+const rowSchema = z
+  .object({
+    id: z.string().min(1).max(40),
+    layout: z.enum(ROW_LAYOUTS),
+    background: z.enum(ROW_BACKGROUNDS).optional(),
+    columns: z.array(z.array(z.string().min(1).max(40)).max(40)).max(3),
+  })
+  .strict();
+export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40), rows: z.array(rowSchema).max(30).optional() }).strict();
 
 /** Where each built-in block sits when the organiser has not placed it (today's event page). */
 const DEFAULT_PLACE: Record<Builtin, PageArea> = { cover: 'main', header: 'main', details: 'main', description: 'main', registration: 'side' };
@@ -121,12 +133,58 @@ export function normalizePage(page: EventPage | null | undefined): EventPage {
     sections.push(s);
   }
   for (const b of DEFAULT_ORDER) if (!builtins.has(b)) sections.push({ id: b, type: b, area: DEFAULT_PLACE[b] });
-  return { sections };
+  return { sections, rows: normalizeRows(sections, page?.rows) };
+}
+
+/**
+ * The page's rows: every section placed exactly once, each row with as many columns as its layout,
+ * the header (the page hero) alone in its own row. A page saved before rows existed is converted
+ * from its areas: the hero, then the top area, then main and side as a two-thirds/one-third row.
+ */
+function normalizeRows(sections: EventPageSection[], rows: PageRow[] | undefined): PageRow[] {
+  const known = new Set(sections.map((s) => s.id));
+  const headerId = sections.find((s) => s.type === 'header')?.id;
+  let source = rows;
+  if (!source) {
+    const of = (a: PageArea) => sections.filter((s) => (s.area ?? 'main') === a && s.id !== headerId).map((s) => s.id);
+    const side = of('side');
+    source = [
+      ...(headerId ? [{ id: 'r-hero', layout: '1' as const, columns: [[headerId]] }] : []),
+      ...(of('top').length ? [{ id: 'r-top', layout: '1' as const, columns: [of('top')] }] : []),
+      side.length ? { id: 'r-main', layout: '2-1' as const, columns: [of('main'), side] } : { id: 'r-main', layout: '1' as const, columns: [of('main')] },
+    ];
+  }
+  const placed = new Set<string>();
+  const rowIds = new Set<string>();
+  const out: PageRow[] = [];
+  for (const r of source) {
+    if (rowIds.has(r.id)) continue;
+    rowIds.add(r.id);
+    const n = COLUMNS[r.layout];
+    const cols: string[][] = Array.from({ length: n }, () => []);
+    r.columns.forEach((col, i) => {
+      for (const id of col) {
+        if (!known.has(id) || placed.has(id)) continue;
+        placed.add(id);
+        cols[Math.min(i, n - 1)]!.push(id);
+      }
+    });
+    // the hero spans the page: lift it out into its own row just before
+    const at = cols.findIndex((c) => headerId && c.includes(headerId));
+    if (headerId && at >= 0 && (n > 1 || cols[at]!.length > 1)) {
+      cols[at] = cols[at]!.filter((id) => id !== headerId);
+      out.push({ id: `${r.id}-hero`, layout: '1', columns: [[headerId]] });
+    }
+    out.push({ ...r, columns: cols });
+  }
+  const left = sections.filter((s) => !placed.has(s.id)).map((s) => s.id);
+  if (left.length) out.push({ id: 'r-rest', layout: '1', columns: [left] });
+  return out;
 }
 
 /** Free-text sections keep only the safe formatting the news editor allows. */
 export function cleanPage(page: EventPage): EventPage {
-  return { sections: page.sections.map((s) => (s.type === 'text' ? { ...s, html: cleanHtml(s.html) } : s)) };
+  return { ...page, sections: page.sections.map((s) => (s.type === 'text' ? { ...s, html: cleanHtml(s.html) } : s)) };
 }
 
 /** Images and files the page shows; only these (and the cover) are served publicly. */

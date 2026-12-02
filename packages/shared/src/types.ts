@@ -589,7 +589,8 @@ export type PageArea = "top" | "main" | "side";
 export type BuiltinSectionType = "header" | "cover" | "details" | "description" | "registration";
 interface PageSectionBase {
   id: string;
-  area: PageArea;
+  /** first layout (three areas); kept so old pages convert to rows */
+  area?: PageArea;
   hidden?: boolean;
 }
 export interface BuiltinPageSection extends PageSectionBase {
@@ -646,8 +647,20 @@ export type EventPageSection =
   | SponsorsPageSection
   | DownloadsPageSection
   | AnnouncementsPageSection;
+/** column split of a row: "2-1" = two-thirds + one-third (RTL: the wide one on the right) */
+export type RowLayout = "1" | "1-1" | "2-1" | "1-2" | "1-1-1";
+export type RowBackground = "none" | "soft" | "brand";
+/** a full-width band of the page: its columns hold section ids, top to bottom */
+export interface PageRow {
+  id: string;
+  layout: RowLayout;
+  background?: RowBackground;
+  columns: string[][];
+}
 export interface EventPage {
   sections: EventPageSection[];
+  /** always present when read from the API (older pages are converted) */
+  rows?: PageRow[];
 }
 
 export interface EventDetail extends Omit<EventCard, "online" | "callForPapers"> {
