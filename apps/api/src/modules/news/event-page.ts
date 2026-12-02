@@ -23,6 +23,16 @@ const sectionSchema = z.union([
       size: z.enum(['short', 'tall']).optional(),
     })
     .strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('dates'),
+      title: z.string().max(120).optional(),
+      rows: z
+        .array(z.object({ label: z.string().trim().min(1).max(120), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), note: z.string().max(120).optional() }).strict())
+        .max(20),
+    })
+    .strict(),
 ]);
 export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
 

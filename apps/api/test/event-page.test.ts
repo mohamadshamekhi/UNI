@@ -67,6 +67,21 @@ describe('conference page layout', () => {
     expect(back.map((s) => s.type)).toEqual(['cover', 'header', 'details', 'description', 'registration']);
   });
 
+  it('a key dates table keeps its rows in order; bad dates and empty labels are refused', async () => {
+    const rows = [
+      { label: 'مهلت ارسال مقاله', date: '2026-12-20', note: 'تمدید شد' },
+      { label: 'اعلام نتایج داوری', date: '2027-01-05' },
+      { label: 'برگزاری همایش', date: '2027-01-20' },
+    ];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'd1', type: 'dates', area: 'side', title: 'تاریخ‌های مهم', rows }] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as (Section & { rows?: unknown[]; title?: string })[];
+    expect(sections[0]).toMatchObject({ type: 'dates', area: 'side', title: 'تاریخ‌های مهم', rows });
+    const bad = (row: Record<string, string>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'd1', type: 'dates', area: 'main', rows: [row] }] } });
+    await bad({ label: 'اعلام نتایج', date: '1405/10/15' }).expect(400);
+    await bad({ label: '   ', date: '2027-01-05' }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');

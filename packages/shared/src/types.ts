@@ -601,7 +601,13 @@ export interface BannerPageSection extends PageSectionBase {
   subtitle?: string;
   size?: "short" | "tall";
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection;
+/** key dates table: label + calendar day (YYYY-MM-DD) + optional note such as «تمدید شد» */
+export interface DatesPageSection extends PageSectionBase {
+  type: "dates";
+  title?: string;
+  rows: { label: string; date: string; note?: string }[];
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }

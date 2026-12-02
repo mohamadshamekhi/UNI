@@ -1,13 +1,14 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select } from "@uni/shared/ui/field";
+import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { BannerPageSection, EventPage, EventPageSection, PageArea } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, EventPage, EventPageSection, PageArea } from "@uni/shared/types";
 import { uploadFile } from "@/components/news/upload";
 
 /**
@@ -29,20 +30,34 @@ const LABEL: Record<EventPageSection["type"], string> = {
   description: "توضیحات",
   registration: "ثبت‌نام و فراخوان مقاله",
   banner: "بنر",
+  dates: "تاریخ‌های مهم",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-const ADDABLE: { type: "banner"; label: string }[] = [{ type: "banner", label: "بنر (تصویر عریض با زیرعنوان)" }];
+type AddableType = "banner" | "dates";
+const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
+  { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
+  { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
+];
 
-const isBuiltin = (s: EventPageSection) => s.type !== "banner";
+const isBuiltin = (s: EventPageSection) => s.type !== "banner" && s.type !== "dates";
+
+/** Dates already set on the event, offered as key-date rows. */
+export interface EventDates {
+  startsAt?: string | null;
+  paperDeadline?: string | null;
+  registrationDeadline?: string | null;
+}
+/** calendar day of an instant in Tehran, as the date picker expects (YYYY-MM-DD) */
+const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function PageBuilder({ slug, eventId, page, portalUrl, disabled }: { slug: string; eventId: string; page: EventPage; portalUrl: string; disabled?: boolean }) {
+export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }: { slug: string; eventId: string; page: EventPage; portalUrl: string; disabled?: boolean; dates: EventDates }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [sections, setSections] = useState<EventPageSection[]>(page.sections);
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ type: "banner"; area: PageArea }>({ type: "banner", area: "top" });
+  const [adding, setAdding] = useState<{ type: AddableType; area: PageArea }>({ type: "banner", area: "top" });
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const addTypeId = useId();
@@ -70,12 +85,17 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled }: { slug
     change([...sections.filter((x) => x.id !== id), { ...s, area }]);
   };
   const add = () => {
-    const s: BannerPageSection = { id: newId(), type: adding.type, area: adding.area, fileId: null, size: "tall" };
+    const s: EventPageSection =
+      adding.type === "dates"
+        ? { id: newId(), type: "dates", area: adding.area, title: "تاریخ‌های مهم", rows: [] }
+        : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
     change([...sections, s]);
     setOpen(s.id);
   };
 
   const save = async () => {
+    const incomplete = sections.some((s) => s.type === "dates" && s.rows.some((r) => !r.label.trim() || !r.date));
+    if (incomplete) return toast("هر ردیف «تاریخ‌های مهم» باید عنوان و تاریخ داشته باشد.");
     setSaving(true);
     try {
       await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections } } });
@@ -113,10 +133,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled }: { slug
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
-        <Zone area={AREAS[0]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+        <Zone area={AREAS[0]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.55fr)]">
-          <Zone area={AREAS[1]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
-          <Zone area={AREAS[2]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+          <Zone area={AREAS[1]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+          <Zone area={AREAS[2]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
         </div>
 
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-dashed border-border p-4" data-guide="event-page-add">
@@ -124,7 +144,14 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled }: { slug
             <label htmlFor={addTypeId} className="text-sm font-medium">
               بخش تازه
             </label>
-            <Select id={addTypeId} value={adding.type} onChange={(e) => setAdding({ ...adding, type: e.target.value as "banner" })}>
+            <Select
+              id={addTypeId}
+              value={adding.type}
+              onChange={(e) => {
+                const a = ADDABLE.find((x) => x.type === e.target.value)!;
+                setAdding({ type: a.type, area: a.area }); // each kind starts where it usually goes
+              }}
+            >
               {ADDABLE.map((a) => (
                 <option key={a.type} value={a.type}>
                   {a.label}
@@ -175,9 +202,10 @@ interface ZoneProps {
   onRemove: (id: string) => void;
   slug: string;
   eventId: string;
+  dates: EventDates;
 }
 
-function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, slug, eventId }: ZoneProps) {
+function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, slug, eventId, dates }: ZoneProps) {
   const here = sections.filter((s) => s.area === area.key);
   const headingId = useId();
   return (
@@ -197,6 +225,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                   {LABEL[s.type]}
                   {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
                   {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
+                  {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
                 </span>
                 <Select aria-label={`جای «${LABEL[s.type]}»`} className="h-8 w-auto text-xs" value={s.area} onChange={(e) => relocate(s.id, e.target.value as PageArea)}>
                   {AREAS.map((a) => (
@@ -214,7 +243,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                 <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
                   {s.hidden ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
                 </IconButton>
-                {s.type === "banner" && (
+                {!isBuiltin(s) && (
                   <>
                     <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
                       {open === s.id ? "بستن" : "ویرایش"}
@@ -226,6 +255,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                 )}
               </div>
               {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
+              {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
             </li>
           ))}
         </ol>
@@ -294,6 +324,70 @@ function BannerEditor({ s, slug, eventId, onChange }: { s: BannerPageSection; sl
           </Select>
         )}
       </Field>
+    </div>
+  );
+}
+
+function DatesEditor({ s, dates, onChange }: { s: DatesPageSection; dates: EventDates; onChange: (p: Partial<DatesPageSection>) => void }) {
+  const rows = s.rows;
+  const uid = useId();
+  const setRows = (next: DatesPageSection["rows"]) => onChange({ rows: next });
+  const setRow = (i: number, p: Partial<DatesPageSection["rows"][number]>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const swap = (i: number, j: number) => {
+    const next = [...rows];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setRows(next);
+  };
+  // the dates the organiser already set on the event, skipping ones already in the table
+  const known = [
+    dates.paperDeadline && { label: "مهلت ارسال مقاله", date: day(dates.paperDeadline) },
+    dates.registrationDeadline && { label: "مهلت ثبت‌نام", date: day(dates.registrationDeadline) },
+    dates.startsAt && { label: "برگزاری همایش", date: day(dates.startsAt) },
+  ].filter((r): r is { label: string; date: string } => !!r && !rows.some((x) => x.label === r.label && x.date === r.date));
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="تاریخ‌های مهم" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      {rows.length === 0 ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز ردیفی ندارد. ردیف اضافه کنید یا تاریخ‌های خود رویداد را بیاورید.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {rows.map((r, i) => (
+            <li key={i} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <Input aria-label={`عنوان ردیف ${(i + 1).toLocaleString("fa-IR")}`} placeholder="مثلاً: مهلت ارسال مقاله" value={r.label} maxLength={120} aria-invalid={!r.label.trim() || undefined} onChange={(e) => setRow(i, { label: e.target.value })} />
+              <div>
+                <label htmlFor={`${uid}-d${i}`} className="sr-only">
+                  تاریخ ردیف {(i + 1).toLocaleString("fa-IR")}
+                </label>
+                <JalaliDateInput id={`${uid}-d${i}`} aria-invalid={!r.date || undefined} value={r.date} onChange={(d) => setRow(i, { date: d })} />
+              </div>
+              <Input aria-label={`یادداشت ردیف ${(i + 1).toLocaleString("fa-IR")}`} placeholder="یادداشت (مثلاً: تمدید شد)" value={r.note ?? ""} maxLength={120} onChange={(e) => setRow(i, { note: e.target.value || undefined })} />
+              <div className="flex items-center gap-1">
+                <IconButton label="ردیف بالاتر" disabled={i === 0} onClick={() => swap(i, i - 1)}>
+                  <ArrowUp aria-hidden className="size-4" />
+                </IconButton>
+                <IconButton label="ردیف پایین‌تر" disabled={i === rows.length - 1} onClick={() => swap(i, i + 1)}>
+                  <ArrowDown aria-hidden className="size-4" />
+                </IconButton>
+                <IconButton label="حذف ردیف" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                  <Trash2 aria-hidden className="size-4 text-danger" />
+                </IconButton>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" disabled={rows.length >= 20} onClick={() => setRows([...rows, { label: "", date: "" }])}>
+          <Plus aria-hidden className="size-4" />
+          افزودن ردیف
+        </Button>
+        {known.length > 0 && (
+          <Button size="sm" variant="ghost" disabled={rows.length + known.length > 20} onClick={() => setRows([...rows, ...known].sort((a, b) => a.date.localeCompare(b.date)))}>
+            <CalendarPlus aria-hidden className="size-4" />
+            پر کردن از تاریخ‌های رویداد
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

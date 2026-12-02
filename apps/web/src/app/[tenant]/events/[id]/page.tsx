@@ -1,18 +1,18 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Fragment, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useId, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
-import { fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
+import { fmtDate, fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
 import { EVENT_STATUS, REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -214,6 +214,7 @@ export default function EventPage() {
           </aside>
           ),
           banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
+          dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
         };
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
         const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
@@ -263,6 +264,39 @@ function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: string; even
           <p className="text-lg font-black leading-8 text-white sm:text-2xl sm:leading-10">{s.subtitle}</p>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Organiser's key dates: past ones dimmed, the next one marked as upcoming. */
+function KeyDates({ s }: { s: DatesPageSection }) {
+  const headingId = useId();
+  if (!s.rows.length) return null;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const next = s.rows.findIndex((r) => r.date >= today);
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
+        <CalendarClock aria-hidden className="size-5 text-primary" />
+        {s.title?.trim() || "تاریخ‌های مهم"}
+      </h2>
+      <ol className="mt-3 flex flex-col divide-y divide-border">
+        {s.rows.map((r, i) => {
+          const past = r.date < today;
+          return (
+            <li key={i} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 ${past ? "text-muted-foreground" : ""}`}>
+              <span className="font-medium">{r.label}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <time dateTime={r.date} className={`tabular font-semibold ${past ? "" : "text-foreground"}`}>
+                  {fmtDate(`${r.date}T12:00:00Z`)}
+                </time>
+                {r.note && <Badge tone="warning">{r.note}</Badge>}
+                {i === next ? <Badge tone="info">پیش رو</Badge> : past ? <span className="text-xs">گذشته</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
