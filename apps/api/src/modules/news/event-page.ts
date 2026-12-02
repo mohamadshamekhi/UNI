@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { EventPage, EventPageSection, PageArea } from '../../database/schema.js';
+import { cleanHtml } from './html.js';
 
 /**
  * A conference page built by its organiser: sections placed in three areas (full-width top, main
@@ -99,6 +100,7 @@ const sectionSchema = z.union([
         .max(30),
     })
     .strict(),
+  z.object({ ...common, type: z.literal('text'), title: z.string().max(120).optional(), html: z.string().max(50_000) }).strict(),
 ]);
 export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
 
@@ -120,6 +122,11 @@ export function normalizePage(page: EventPage | null | undefined): EventPage {
   }
   for (const b of DEFAULT_ORDER) if (!builtins.has(b)) sections.push({ id: b, type: b, area: DEFAULT_PLACE[b] });
   return { sections };
+}
+
+/** Free-text sections keep only the safe formatting the news editor allows. */
+export function cleanPage(page: EventPage): EventPage {
+  return { sections: page.sections.map((s) => (s.type === 'text' ? { ...s, html: cleanHtml(s.html) } : s)) };
 }
 
 /** Images and files the page shows; only these (and the cover) are served publicly. */

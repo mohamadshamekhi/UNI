@@ -13,7 +13,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { formFieldSchema } from '../workflow/definition.js';
 import { validateForm } from '../workflow/forms.js';
 import { pgArray } from './audience.js';
-import { normalizePage, pageFileIds, pageSchema } from './event-page.js';
+import { cleanPage, normalizePage, pageFileIds, pageSchema } from './event-page.js';
 import { cleanHtml } from './html.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -207,7 +207,7 @@ export class EventsService implements OnModuleInit {
       ...(input.paperDeadline !== undefined ? { paperDeadline: input.paperDeadline ? new Date(input.paperDeadline) : null } : {}),
       ...(input.paperRule !== undefined ? { paperRule: paperRule?.data ?? null } : {}),
       ...(input.paperFlow !== undefined ? { paperFlow: paperFlow?.data ?? null } : {}),
-      ...(input.page !== undefined ? { page: page ? normalizePage(page.data) : null } : {}),
+      ...(input.page !== undefined ? { page: page ? normalizePage(cleanPage(page.data)) : null } : {}),
     };
   }
 

@@ -147,6 +147,17 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('free text keeps its formatting but loses scripts and handlers', async () => {
+    const html = '<h2>محورهای همایش</h2><ul><li>ایمنی مواد غذایی</li></ul><p onclick="alert(1)">متن <strong>مهم</strong></p><script>alert(1)</script>';
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'tx', type: 'text', area: 'main', title: 'فراخوان', html }] } }).expect(200);
+    const s = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections[0];
+    expect(s).toMatchObject({ type: 'text', title: 'فراخوان' });
+    expect(s.html).toContain('<li>ایمنی مواد غذایی</li>');
+    expect(s.html).toContain('<strong>مهم</strong>');
+    expect(s.html).not.toMatch(/script|onclick/);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');

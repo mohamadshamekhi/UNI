@@ -776,7 +776,14 @@ export interface AnnouncementsPageSection extends PageSectionBase {
   title?: string;
   items: { title: string; date: string; body?: string; fileId: string | null }[];
 }
+/** free text with the news editor's formatting (topics, the call…); cleaned on save */
+export interface TextPageSection extends PageSectionBase {
+  type: 'text';
+  title?: string;
+  html: string;
+}
 export type EventPageSection =
+  | TextPageSection
   | BuiltinPageSection
   | BannerPageSection
   | DatesPageSection

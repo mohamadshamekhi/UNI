@@ -12,7 +12,7 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -217,6 +217,7 @@ export default function EventPage() {
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
+          text: (sec) => (sec.type === "text" ? <FreeText s={sec} /> : null),
           announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
           downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
@@ -471,6 +472,22 @@ function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** Organiser's free text (formatting cleaned by the API when saved). */
+function FreeText({ s }: { s: TextPageSection }) {
+  const headingId = useId();
+  if (!s.html.trim() && !s.title?.trim()) return null;
+  return (
+    <section aria-labelledby={s.title?.trim() ? headingId : undefined} className="rounded-3xl border border-border bg-card p-5">
+      {s.title?.trim() && (
+        <h2 id={headingId} className="mb-3 text-lg font-bold">
+          {s.title}
+        </h2>
+      )}
+      <div className="rich" dangerouslySetInnerHTML={{ __html: s.html }} />
     </section>
   );
 }

@@ -9,7 +9,8 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
 /**
@@ -36,10 +37,11 @@ const LABEL: Record<EventPageSection["type"], string> = {
   sponsors: "حامیان و نمایه‌ها",
   downloads: "فایل‌ها برای دانلود",
   announcements: "اطلاعیه‌ها",
+  text: "متن آزاد",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements";
+type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text";
 const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
   { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
   { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
@@ -47,9 +49,10 @@ const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
   { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)", area: "main" },
   { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)", area: "side" },
   { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)", area: "main" },
+  { type: "text", label: "متن آزاد (محورها، متن فراخوان…)", area: "main" },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements"];
+const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text"];
 type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
@@ -107,7 +110,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
               ? { id: newId(), type: "downloads", area: adding.area, title: "فایل‌ها", items: [] }
               : adding.type === "announcements"
                 ? { id: newId(), type: "announcements", area: adding.area, title: "اطلاعیه‌ها", items: [] }
-                : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
+                : adding.type === "text"
+                  ? { id: newId(), type: "text", area: adding.area, title: "", html: "" }
+                  : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
     change([...sections, s]);
     setOpen(s.id);
   };
@@ -253,6 +258,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                   {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
                   {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
                   {s.type === "people" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} نفر` : "بدون نفر"}</span>}
+                  {s.type === "text" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.title?.trim() || (s.html ? "بدون عنوان" : "خالی")}</span>}
                   {s.type === "announcements" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} اطلاعیه` : "بدون اطلاعیه"}</span>}
                   {s.type === "downloads" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} فایل` : "بدون فایل"}</span>}
                   {s.type === "sponsors" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} حامی` : "بدون حامی"}</span>}
@@ -287,6 +293,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
               {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
               {s.type === "people" && open === s.id && <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
+              {s.type === "text" && open === s.id && <TextEditor s={s} onChange={(p) => patch(s.id, p)} />}
               {s.type === "announcements" && open === s.id && <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "downloads" && open === s.id && <DownloadsEditor s={s} slug={slug} files={files} onChange={(p) => patch(s.id, p)} />}
               {s.type === "sponsors" && open === s.id && <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
@@ -815,6 +822,23 @@ function AnnouncementsEditor({ s, slug, eventId, onChange }: { s: AnnouncementsP
           })}
         </ol>
       )}
+    </div>
+  );
+}
+
+function TextEditor({ s, onChange }: { s: TextPageSection; onChange: (p: Partial<TextPageSection>) => void }) {
+  const bodyId = useId();
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش" hint="اختیاری؛ مثلاً «محورهای همایش» یا «فراخوان».">
+        {(p) => <Input {...p} value={s.title ?? ""} maxLength={120} onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <div className="flex flex-col gap-1.5">
+        <span id={bodyId} className="text-sm font-medium">
+          متن
+        </span>
+        <RichText id={`${bodyId}-body`} labelledBy={bodyId} value={s.html} onChange={(html) => onChange({ html })} />
+      </div>
     </div>
   );
 }
