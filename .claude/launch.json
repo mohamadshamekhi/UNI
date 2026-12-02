@@ -46,6 +46,21 @@
       "autoPort": false
     },
     {
+      "name": "api-9001",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PORT=4100",
+        "API_PUBLIC_URL=http://localhost:4100",
+        "PORTAL_URL=http://localhost:9001",
+        "pnpm",
+        "--filter",
+        "@uni/api",
+        "dev"
+      ],
+      "port": 4100,
+      "autoPort": false
+    },
+    {
       "name": "web-9001",
       "runtimeExecutable": "env",
       "runtimeArgs": [
