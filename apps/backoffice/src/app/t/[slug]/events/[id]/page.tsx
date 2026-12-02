@@ -15,15 +15,17 @@ import { Checkbox, Field, Input, Select } from "@uni/shared/ui/field";
 import { Card, PageHeader, Table, Td, Th } from "@uni/shared/ui/layout";
 import { EmptyState, QueryView } from "@uni/shared/ui/states";
 import { useToast } from "@uni/shared/ui/toast";
-import type { EventStatus, EventVisibility, FormFieldDef, PaperTrack, RegistrationRule, RegistrationStatus, Role } from "@uni/shared/types";
+import type { EventPage, EventStatus, EventVisibility, FormFieldDef, PaperTrack, RegistrationRule, RegistrationStatus, Role } from "@uni/shared/types";
 import { DateTimeInput } from "@/components/news/date-time";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 import { FormBuilder } from "@/components/workflow/step-editor";
 import { useCan, useSlug, useUnits } from "@/lib/hooks";
+import { PageBuilder } from "@/components/events/page-builder";
 import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/components/events/paper-call";
 
 interface EventRow {
+  page?: EventPage;
   id: string;
   title: string;
   descriptionHtml: string | null;
@@ -132,7 +134,7 @@ function EventEditor({ event }: { event?: EventRow }) {
   const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }), retry: false });
   const partners = useQuery({ queryKey: ["event-partners", slug], queryFn: () => api<{ id: string; nameFa: string }[]>("/v1/admin/event-partner-tenants", { tenant: slug }) });
   const [v, setV] = useState(() => (event ? { ...blank(), ...event, descriptionHtml: event.descriptionHtml ?? "", category: event.category ?? "", organizer: event.organizer ?? "", location: event.location ?? "", onlineUrl: event.onlineUrl ?? "" } : blank()));
-  const [tab, setTab] = useState<"details" | "registrations">("details");
+  const [tab, setTab] = useState<"details" | "registrations" | "page">("details");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -223,9 +225,9 @@ function EventEditor({ event }: { event?: EventRow }) {
             </Button>
           )}
           <div role="tablist" aria-label="بخش‌ها" data-guide="event-tabs" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
-            {(["details", "registrations"] as const).map((t) => (
+            {(["details", "page", "registrations"] as const).map((t) => (
               <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
-                {t === "details" ? "مشخصات" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
+                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
               </button>
             ))}
           </div>
@@ -234,6 +236,8 @@ function EventEditor({ event }: { event?: EventRow }) {
 
       {tab === "registrations" && event ? (
         <Registrations event={event} />
+      ) : tab === "page" && event ? (
+        <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
       ) : (
         <fieldset disabled={!!closed} className="grid gap-5 xl:grid-cols-2">
           <Card title="اطلاعات رویداد" className="xl:col-span-2" guide="event-details">

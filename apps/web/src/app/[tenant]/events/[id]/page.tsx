@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
 import { fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
 import { EVENT_STATUS, REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
@@ -12,7 +12,7 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { EventDetail } from "@uni/shared/types";
+import type { BannerPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -69,17 +69,15 @@ export default function EventPage() {
 
   return (
     <QueryView query={q}>
-      {(e) => (
-        <div className="mx-auto grid w-full max-w-5xl gap-6 lg:grid-cols-[1fr_22rem]">
-          <article className="flex min-w-0 flex-col gap-5">
-            <Link href={`/${slug}/events`} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <ArrowRight aria-hidden className="size-4" />
-              همه رویدادها
-            </Link>
-            {e.coverFileId && (
+      {(e) => {
+        // the organiser's layout (panel → «صفحه همایش»); built-in blocks always exist
+        const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
+          cover: () =>
+            e.coverFileId && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={`/api/proxy/v1/tenants/${slug}/events/${e.id}/cover`} alt="" className="aspect-[16/9] w-full rounded-3xl object-cover" />
-            )}
+            ),
+          header: () => (
             <header className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={EVENT_STATUS[e.status].tone}>{EVENT_STATUS[e.status].label}</Badge>
@@ -89,6 +87,8 @@ export default function EventPage() {
               <h1 className="text-2xl font-black leading-[1.6] sm:text-3xl">{e.title}</h1>
               {e.organizer && <p className="text-muted-foreground">برگزارکننده: {e.organizer}</p>}
             </header>
+          ),
+          details: () => (
             <dl data-guide="event-info" className="grid gap-3 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2">
               <Info icon={CalendarDays} label="زمان">
                 {fmtDateTime(e.startsAt)} تا {fmtDateTime(e.endsAt)}
@@ -103,10 +103,11 @@ export default function EventPage() {
               <Info icon={Wallet} label="هزینه">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</Info>
               {e.registrationDeadline && <Info icon={Clock} label="مهلت ثبت‌نام">{fmtDateTime(e.registrationDeadline)}</Info>}
             </dl>
-            {e.descriptionHtml && <div className="rich" dangerouslySetInnerHTML={{ __html: e.descriptionHtml }} />}
-          </article>
-
-          <aside aria-labelledby="reg" data-guide="event-register" className="h-fit rounded-3xl border border-border bg-card p-5 lg:sticky lg:top-24">
+          ),
+          description: () =>
+            e.descriptionHtml && <div className="rich" dangerouslySetInnerHTML={{ __html: e.descriptionHtml }} />,
+          registration: () => (
+            <aside aria-labelledby="reg" data-guide="event-register" className="h-fit rounded-3xl border border-border bg-card p-5">
             <h2 id="reg" className="text-lg font-bold">ثبت‌نام</h2>
             {e.mine && e.mine.status !== "cancelled" ? (
               <div className="mt-4 flex flex-col gap-3">
@@ -211,8 +212,26 @@ export default function EventPage() {
               </section>
             )}
           </aside>
-        </div>
-      )}
+          ),
+          banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
+        };
+        const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
+        const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
+        const side = area("side");
+        return (
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+            <Link href={`/${slug}/events`} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowRight aria-hidden className="size-4" />
+              همه رویدادها
+            </Link>
+            {area("top")}
+            <div className={side.length ? "grid gap-6 lg:grid-cols-[1fr_22rem]" : "flex flex-col"}>
+              <article className="flex min-w-0 flex-col gap-5">{area("main")}</article>
+              {side.length > 0 && <div className="flex h-fit min-w-0 flex-col gap-5 lg:sticky lg:top-24">{side}</div>}
+            </div>
+          </div>
+        );
+      }}
     </QueryView>
   );
 }
@@ -226,5 +245,24 @@ function Info({ icon: Icon, label, children }: { icon: typeof MapPin; label: str
         <dd className="mt-0.5 leading-7">{children}</dd>
       </div>
     </div>
+  );
+}
+
+/** Organiser's banner: a wide image with an optional subtitle over it. */
+function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: string; eventId: string }) {
+  const src = s.fileId ? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${s.fileId}` : null;
+  if (!src && !s.subtitle) return null;
+  return (
+    <section className={`relative isolate overflow-hidden rounded-3xl bg-muted ${s.size === "short" ? "aspect-[4/1] min-h-28" : "aspect-[16/6] min-h-44"}`}>
+      {src && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={s.subtitle ?? ""} className="absolute inset-0 -z-10 size-full object-cover" />
+      )}
+      {s.subtitle && (
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-5 pt-10 pb-5 sm:px-8 sm:pb-7">
+          <p className="text-lg font-black leading-8 text-white sm:text-2xl sm:leading-10">{s.subtitle}</p>
+        </div>
+      )}
+    </section>
   );
 }

@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { as, createPlatformAdmin, createTenant, PNG, startApp, type TenantFixture, type TestApp } from './helpers.js';
+
+/** Conference page: organisers place sections (banner, the event's own blocks) in three areas. */
+describe('conference page layout', () => {
+  let t: TestApp;
+  let tf: TenantFixture;
+  let other: TenantFixture;
+  let ev = '';
+  const admin = () => as(tf.adminToken, tf.slug);
+  const image = async (fx: TenantFixture, purpose = 'news_image') =>
+    (await t.http.post('/v1/files').set(as(fx.adminToken, fx.slug)).field('purpose', purpose).attach('file', PNG, 'banner.png').expect(201)).body.id as string;
+  type Section = { id: string; type: string; area: string; hidden?: boolean; fileId?: string | null; subtitle?: string };
+  const byType = (sections: Section[]) => Object.fromEntries(sections.map((s) => [s.type, s]));
+
+  beforeAll(async () => {
+    t = await startApp();
+    const platform = await createPlatformAdmin(t);
+    tf = await createTenant(t, platform.token);
+    other = await createTenant(t, platform.token);
+    const start = new Date(Date.now() + 20 * 86_400_000);
+    ev = (
+      await t.http
+        .post('/v1/admin/events')
+        .set(admin())
+        .send({ title: 'همایش ملی صنایع غذایی', startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 86_400_000).toISOString(), visibility: 'public', registrationRule: { members: true } })
+        .expect(201)
+    ).body.id;
+    await t.http.post(`/v1/admin/events/${ev}/status`).set(admin()).send({ status: 'registration_open' }).expect(200);
+  });
+  afterAll(() => t.close());
+
+  it('an event without a page has the standard layout, every built-in block in place', async () => {
+    const m = await t.http.get(`/v1/admin/events/${ev}`).set(admin()).expect(200);
+    expect(m.body.page.sections.map((s: Section) => `${s.type}:${s.area}`)).toEqual(['cover:main', 'header:main', 'details:main', 'description:main', 'registration:side']);
+    const pub = await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200);
+    expect(pub.body.page).toEqual(m.body.page);
+  });
+
+  it('organisers place a banner and move or hide the built-in blocks; missing ones come back', async () => {
+    const banner = await image(tf);
+    const page = {
+      sections: [
+        { id: 'b1', type: 'banner', area: 'top', fileId: banner, subtitle: 'بیست‌ویکمین همایش ملی', size: 'tall' },
+        { id: 'registration', type: 'registration', area: 'side' },
+        { id: 'header', type: 'header', area: 'side' },
+        { id: 'description', type: 'description', area: 'main', hidden: true },
+        { id: 'description-2', type: 'description', area: 'top' }, // a second copy of a built-in is dropped
+      ],
+    };
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as Section[];
+    expect(sections.map((s) => s.id)).toEqual(['b1', 'registration', 'header', 'description', 'cover', 'details']);
+    expect(byType(sections).banner).toMatchObject({ area: 'top', fileId: banner, subtitle: 'بیست‌ویکمین همایش ملی', size: 'tall' });
+    expect(byType(sections).header!.area).toBe('side');
+    expect(byType(sections).description!.hidden).toBe(true);
+    expect(byType(sections).cover!.area).toBe('main'); // not placed → default place
+
+    // the banner is served publicly; another file of the university is not
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${banner}`).expect(200);
+    const unrelated = await image(tf);
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${unrelated}`).expect(404);
+
+    // clearing the page goes back to the standard layout
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+    const back = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as Section[];
+    expect(back.map((s) => s.type)).toEqual(['cover', 'header', 'details', 'description', 'registration']);
+  });
+
+  it('refuses malformed pages and images that are not this university’s public uploads', async () => {
+    const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
+    expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');
+    await bad([{ id: 'x', type: 'video', area: 'top' }]).expect(400);
+    await bad([{ id: 'x', type: 'header', area: 'top', fileId: null }]).expect(400); // built-ins carry no data
+    const foreign = await image(other);
+    await bad([{ id: 'x', type: 'banner', area: 'top', fileId: foreign }]).expect(400);
+    const confidential = await image(tf, 'case_attachment');
+    await bad([{ id: 'x', type: 'banner', area: 'top', fileId: confidential }]).expect(400);
+  });
+});

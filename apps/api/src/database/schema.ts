@@ -730,6 +730,27 @@ export interface RegistrationRule {
 
 export type PaperCallStatus = 'none' | 'pending' | 'approved' | 'rejected';
 /** What happens to a conference paper (EVT-11 flow); every step is optional. */
+export type PageArea = 'top' | 'main' | 'side';
+interface PageSectionBase {
+  id: string;
+  area: PageArea;
+  hidden?: boolean;
+}
+/** the event's own blocks: they move and hide but always exist */
+export interface BuiltinPageSection extends PageSectionBase {
+  type: 'header' | 'cover' | 'details' | 'description' | 'registration';
+}
+export interface BannerPageSection extends PageSectionBase {
+  type: 'banner';
+  fileId: string | null;
+  subtitle?: string;
+  size?: 'short' | 'tall';
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection;
+export interface EventPage {
+  sections: EventPageSection[];
+}
+
 export interface PaperFlow {
   screening: boolean;
   finalVersion: { enabled: boolean; days: number };
@@ -774,6 +795,8 @@ export const events = pgTable('events', {
   paperCallDecidedBy: uuid('paper_call_decided_by'),
   paperCallDecidedAt: ts('paper_call_decided_at'),
   paperFlow: jsonb('paper_flow').$type<PaperFlow | null>(),
+  /** conference page layout (migration 0015); null = the standard event page */
+  page: jsonb('page').$type<EventPage | null>(),
   newsPostId: uuid('news_post_id'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),

@@ -13,6 +13,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { formFieldSchema } from '../workflow/definition.js';
 import { validateForm } from '../workflow/forms.js';
 import { pgArray } from './audience.js';
+import { normalizePage, pageFileIds, pageSchema } from './event-page.js';
 import { cleanHtml } from './html.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -77,6 +78,7 @@ export interface EventInput {
   paperDeadline?: string | null;
   paperRule?: RegistrationRule | null;
   paperFlow?: PaperFlow | null;
+  page?: unknown;
 }
 
 const code = () => randomBytes(5).toString('base64url').toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 8);
@@ -176,6 +178,8 @@ export class EventsService implements OnModuleInit {
     const parsedRule = input.registrationRule ? ruleSchema.safeParse(input.registrationRule) : null;
     if (parsedRule && !parsedRule.success) throw new AppError('VALIDATION_FAILED', { field: 'registrationRule' });
     const rule = parsedRule?.data;
+    const page = input.page !== undefined && input.page !== null ? pageSchema.safeParse(input.page) : null;
+    if (page && !page.success) throw new AppError('VALIDATION_FAILED', { field: 'page' });
     if (rule && !Object.values(rule).some((v) => (Array.isArray(v) ? v.length : !!v))) throw new AppError('VALIDATION_FAILED', { field: 'registrationRule' });
     return {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
@@ -203,6 +207,7 @@ export class EventsService implements OnModuleInit {
       ...(input.paperDeadline !== undefined ? { paperDeadline: input.paperDeadline ? new Date(input.paperDeadline) : null } : {}),
       ...(input.paperRule !== undefined ? { paperRule: paperRule?.data ?? null } : {}),
       ...(input.paperFlow !== undefined ? { paperFlow: paperFlow?.data ?? null } : {}),
+      ...(input.page !== undefined ? { page: page ? normalizePage(page.data) : null } : {}),
     };
   }
 
@@ -214,6 +219,7 @@ export class EventsService implements OnModuleInit {
     const f = this.fields(input);
     const [e] = await this.db.run(async (tx) => {
       await this.checkTrack(tx, input.paperTrackId);
+      await this.assertPageFiles(tx, ctx.tenant!.id, f.page);
       const rows = await tx
         .insert(events)
         .values({
@@ -252,6 +258,7 @@ export class EventsService implements OnModuleInit {
       if (e.status === 'cancelled' || e.status === 'held') throw new AppError('INVALID_STATE_TRANSITION');
       if (input.paperTrackId !== undefined && input.paperTrackId !== e.paperTrackId) await this.checkTrack(tx, input.paperTrackId);
       const f = this.fields(input);
+      await this.assertPageFiles(tx, e.tenantId, f.page);
       const callStatus = await this.nextCallStatus(tx, e, f);
       const [u] = await tx
         .update(events)
@@ -263,6 +270,14 @@ export class EventsService implements OnModuleInit {
       if (callStatus === 'pending') await this.outbox.emit('event.call.pending', { eventId: id }, `event.call.pending:${id}:${Date.now()}`, e.tenantId, tx);
       return u!;
     });
+  }
+
+  /** Page images must be this university's public (non-confidential) uploads. */
+  private async assertPageFiles(tx: Executor, tenantId: string, page: EventInput['page'] | null | undefined) {
+    const ids = [...new Set(pageFileIds(page as Parameters<typeof pageFileIds>[0]))];
+    if (!ids.length) return;
+    const rows = await tx.select({ id: fileObjects.id }).from(fileObjects).where(and(inArray(fileObjects.id, ids), eq(fileObjects.tenantId, tenantId), eq(fileObjects.isConfidential, false)));
+    if (rows.length !== ids.length) throw new AppError('VALIDATION_FAILED', { field: 'page' });
   }
 
   /**
@@ -385,7 +400,7 @@ export class EventsService implements OnModuleInit {
         await tx.execute<{ status: RegistrationStatus; n: number }>(sql`select status, count(*)::int as n from event_registrations where event_id = ${id} group by status`)
       ).rows;
       const [{ papers }] = (await tx.execute<{ papers: number }>(sql`select count(*)::int as papers from papers where event_id = ${id} and status <> 'draft'`)).rows as [{ papers: number }];
-      return { ...e, counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
+      return { ...e, page: normalizePage(e.page), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
     });
   }
 
@@ -513,6 +528,17 @@ export class EventsService implements OnModuleInit {
     return e!;
   }
 
+  /** An image the visible event's page shows (banner, …) — never any other file. */
+  async pageFile(viewerTenantSlug: string, eventId: string, fileId: string) {
+    const [t] = await this.db.sys.select({ id: tenants.id, status: tenants.status }).from(tenants).where(eq(tenants.slug, viewerTenantSlug)).limit(1);
+    if (!t || t.status !== 'active') throw new AppError('NOT_FOUND');
+    const e = await this.visibleEvent(eventId, t.id);
+    if (!pageFileIds(e.page).includes(fileId)) throw new AppError('NOT_FOUND');
+    const [f] = await this.db.sys.select().from(fileObjects).where(eq(fileObjects.id, fileId)).limit(1);
+    if (!f || f.tenantId !== e.tenantId || f.isConfidential || (f.scanStatus !== 'clean' && f.scanStatus !== 'skipped')) throw new AppError('NOT_FOUND');
+    return f;
+  }
+
   /** Cover image of a visible event (non-confidential, scanned). */
   async coverFile(viewerTenantSlug: string, eventId: string) {
     const [t] = await this.db.sys.select({ id: tenants.id, status: tenants.status }).from(tenants).where(eq(tenants.slug, viewerTenantSlug)).limit(1);
@@ -598,6 +624,7 @@ export class EventsService implements OnModuleInit {
       location: e.location,
       onlineUrl: mine && ACTIVE.includes(mine.status) ? e.onlineUrl : e.onlineUrl ? 'registered-only' : null,
       coverFileId: e.coverFileId,
+      page: normalizePage(e.page),
       status: e.status,
       capacity: e.capacity,
       taken,

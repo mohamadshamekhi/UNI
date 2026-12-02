@@ -159,6 +159,7 @@ class EventPatch {
   @IsOptional() @IsDateString() paperDeadline?: string | null;
   @IsOptional() @IsObject() paperRule?: RegistrationRule | null;
   @IsOptional() @IsObject() paperFlow?: PaperFlow | null;
+  @IsOptional() @IsObject() page?: object | null;
 }
 
 class EventStatusBody {
@@ -230,6 +231,12 @@ export class NewsPublicFilesController {
   @Get('news/:slug/files/:fileId')
   async file(@Param('tenant') tenant: string, @Param('slug') slug: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Res() res: Response) {
     const f = await this.news.publicFile(tenant, slug, fileId);
+    await sendFile(res, this.files, f, 'public, max-age=300');
+  }
+
+  @Get('events/:id/files/:fileId')
+  async pageFile(@Param('tenant') tenant: string, @Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Res() res: Response) {
+    const f = await this.events.pageFile(tenant, id, fileId);
     await sendFile(res, this.files, f, 'public, max-age=300');
   }
 

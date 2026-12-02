@@ -1,0 +1,52 @@
+import { z } from 'zod';
+import type { EventPage, EventPageSection, PageArea } from '../../database/schema.js';
+
+/**
+ * A conference page built by its organiser: sections placed in three areas (full-width top, main
+ * column, side column) in the order given. The event's own blocks (title, cover, details,
+ * description, registration box) are sections too — they can move and hide but never disappear, so
+ * a page is always complete; an event without a page gets today's layout.
+ */
+export const PAGE_AREAS = ['top', 'main', 'side'] as const;
+export const BUILTIN_SECTIONS = ['header', 'cover', 'details', 'description', 'registration'] as const;
+type Builtin = (typeof BUILTIN_SECTIONS)[number];
+
+const common = { id: z.string().min(1).max(40), area: z.enum(PAGE_AREAS), hidden: z.boolean().optional() };
+const sectionSchema = z.union([
+  z.object({ ...common, type: z.enum(BUILTIN_SECTIONS) }).strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('banner'),
+      fileId: z.string().uuid().nullable(),
+      subtitle: z.string().max(300).optional(),
+      size: z.enum(['short', 'tall']).optional(),
+    })
+    .strict(),
+]);
+export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
+
+/** Where each built-in block sits when the organiser has not placed it (today's event page). */
+const DEFAULT_PLACE: Record<Builtin, PageArea> = { cover: 'main', header: 'main', details: 'main', description: 'main', registration: 'side' };
+const DEFAULT_ORDER: Builtin[] = ['cover', 'header', 'details', 'description', 'registration'];
+const isBuiltin = (t: string): t is Builtin => (BUILTIN_SECTIONS as readonly string[]).includes(t);
+
+/** Every built-in block exactly once (missing ones in their default place), section ids unique. */
+export function normalizePage(page: EventPage | null | undefined): EventPage {
+  const ids = new Set<string>();
+  const builtins = new Set<string>();
+  const sections: EventPageSection[] = [];
+  for (const s of page?.sections ?? []) {
+    if (ids.has(s.id) || (isBuiltin(s.type) && builtins.has(s.type))) continue;
+    ids.add(s.id);
+    if (isBuiltin(s.type)) builtins.add(s.type);
+    sections.push(s);
+  }
+  for (const b of DEFAULT_ORDER) if (!builtins.has(b)) sections.push({ id: b, type: b, area: DEFAULT_PLACE[b] });
+  return { sections };
+}
+
+/** Images and files the page shows; only these (and the cover) are served publicly. */
+export function pageFileIds(page: EventPage | null | undefined): string[] {
+  return (page?.sections ?? []).flatMap((s) => (s.type === 'banner' && s.fileId ? [s.fileId] : []));
+}

@@ -584,7 +584,30 @@ export interface CallForPapers {
   flow: PaperFlow | null;
 }
 
+/** Conference page: sections placed in a full-width top, a main column and a side column. */
+export type PageArea = "top" | "main" | "side";
+export type BuiltinSectionType = "header" | "cover" | "details" | "description" | "registration";
+interface PageSectionBase {
+  id: string;
+  area: PageArea;
+  hidden?: boolean;
+}
+export interface BuiltinPageSection extends PageSectionBase {
+  type: BuiltinSectionType;
+}
+export interface BannerPageSection extends PageSectionBase {
+  type: "banner";
+  fileId: string | null;
+  subtitle?: string;
+  size?: "short" | "tall";
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection;
+export interface EventPage {
+  sections: EventPageSection[];
+}
+
 export interface EventDetail extends Omit<EventCard, "online" | "callForPapers"> {
+  page: EventPage;
   callForPapers: CallForPapers | null;
   descriptionHtml: string | null;
   onlineUrl: string | null;
