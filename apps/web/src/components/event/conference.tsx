@@ -2,11 +2,11 @@
 
 import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Megaphone, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
-import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, PeoplePageSection, RowBackground, RowLayout, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop, HeroCurve } from "@/components/site/sections";
 
@@ -33,7 +33,7 @@ function useNow() {
 
 // ─── hero ──────────────────────────────────────────────────────────────────
 
-export function Hero({ e, slug, image, subtitle, cta, first = true }: { e: EventDetail; slug: string; image: string | null; subtitle?: string; cta: ReactNode; first?: boolean }) {
+export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, first = true }: { e: EventDetail; slug: string; image: string | null; title?: string; subtitle?: string; countdown?: boolean; cta: ReactNode; first?: boolean }) {
   const st = EVENT_STATUS[e.status];
   return (
     // full-bleed band under the site header (negative margins: direction-free and sticky-safe); the
@@ -59,7 +59,7 @@ export function Hero({ e, slug, image, subtitle, cta, first = true }: { e: Event
           <div>
             {subtitle && <p className="mb-2 text-base font-bold text-gold-bright sm:text-lg">{subtitle}</p>}
             <h1 id="event-title" className="text-3xl leading-[1.45] font-black text-balance sm:text-4xl lg:text-5xl lg:leading-[1.35]">
-              {e.title}
+              {title?.trim() || e.title}
             </h1>
             {e.organizer && <p className="mt-3 text-white/75">برگزارکننده: {e.organizer}</p>}
           </div>
@@ -70,7 +70,7 @@ export function Hero({ e, slug, image, subtitle, cta, first = true }: { e: Event
             <HeroChip icon={Wallet}>{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</HeroChip>
           </ul>
           <div className="flex flex-wrap items-center gap-3">{cta}</div>
-          <Countdown startsAt={e.startsAt} endsAt={e.endsAt} />
+          {countdown && <Countdown startsAt={e.startsAt} endsAt={e.endsAt} />}
         </div>
         {image && (
           // below the text on phones, beside it from lg up
@@ -225,13 +225,43 @@ export function Band({ layout, background = "none", children }: { layout: RowLay
 
 // ─── shared section frame ──────────────────────────────────────────────────
 
-export function Shell({ icon: Icon, title, children, className = "" }: { icon?: LucideIcon; title?: string; children: ReactNode; className?: string }) {
-  const headingId = useId();
+/** The organiser's style for the section being drawn (panel → section → «ظاهر و متن»). */
+type Look = { title?: string; eyebrow?: string; intro?: string; align?: SectionAlign; variant?: SectionVariant };
+const LookContext = createContext<Look>({});
+
+/** Wraps one placed section: hands its style to the frame, or draws the heading itself for blocks without one. */
+export function Framed({ id, s, shell, children }: { id: string; s: EventPageSection; shell: boolean; children: ReactNode }) {
+  const look: Look = { title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: s.variant };
   return (
-    <section aria-labelledby={title ? headingId : undefined} className={`rounded-[1.75rem] border border-border/70 bg-card p-6 shadow-[0_1px_2px_rgb(15_23_42/0.04),0_18px_40px_-28px_rgb(15_23_42/0.35)] sm:p-7 ${className}`}>
+    <div id={id} className="min-w-0 scroll-mt-36">
+      {shell ? (
+        <LookContext.Provider value={look}>{children}</LookContext.Provider>
+      ) : (
+        <>
+          <Heading look={look} />
+          {children}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** eyebrow, heading and intro above a block; nothing when the organiser set none */
+function Heading({ look, icon: Icon, fallback, headingId }: { look: Look; icon?: LucideIcon; fallback?: string; headingId?: string }) {
+  const title = look.title?.trim() || fallback;
+  if (!title && !look.eyebrow && !look.intro) return null;
+  const center = look.align === "center";
+  return (
+    <header className={`mb-5 flex flex-col gap-2 ${center ? "items-center text-center" : ""}`}>
+      {look.eyebrow && (
+        <p className="inline-flex items-center gap-2 text-sm font-bold text-primary [.hero-band_&]:text-gold-bright">
+          <span aria-hidden className="h-px w-6 bg-current" />
+          {look.eyebrow}
+        </p>
+      )}
       {title && (
-        <h2 id={headingId} className="mb-5 flex items-center gap-3 text-xl font-black">
-          {Icon && (
+        <h2 id={headingId} className={`flex items-center gap-3 font-black ${look.eyebrow || look.intro ? "text-2xl" : "text-xl"}`}>
+          {Icon && !center && (
             <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
               <Icon className="size-5" />
             </span>
@@ -239,6 +269,19 @@ export function Shell({ icon: Icon, title, children, className = "" }: { icon?: 
           {title}
         </h2>
       )}
+      {look.intro && <p className={`max-w-2xl leading-8 text-muted-foreground [.hero-band_&]:text-white/75`}>{look.intro}</p>}
+    </header>
+  );
+}
+
+export function Shell({ icon, title, children, className = "" }: { icon?: LucideIcon; title?: string; children: ReactNode; className?: string }) {
+  const headingId = useId();
+  const look = useContext(LookContext);
+  const named = !!(look.title?.trim() || title);
+  const frame = look.variant === "plain" ? "text-inherit!" : "rounded-[1.75rem] border border-border/70 bg-card p-6 shadow-[0_1px_2px_rgb(15_23_42/0.04),0_18px_40px_-28px_rgb(15_23_42/0.35)] sm:p-7";
+  return (
+    <section aria-labelledby={named ? headingId : undefined} className={`${frame} ${className}`}>
+      <Heading look={look} icon={icon} fallback={title} headingId={headingId} />
       {children}
     </section>
   );

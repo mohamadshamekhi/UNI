@@ -592,9 +592,26 @@ interface PageSectionBase {
   /** first layout (three areas); kept so old pages convert to rows */
   area?: PageArea;
   hidden?: boolean;
+  /** small line above the heading */
+  eyebrow?: string;
+  /** a sentence or two under the heading */
+  intro?: string;
+  align?: SectionAlign;
+  /** card (framed) or plain (straight on the band) */
+  variant?: SectionVariant;
 }
+export type SectionAlign = "start" | "center";
+export type SectionVariant = "card" | "plain";
 export interface BuiltinPageSection extends PageSectionBase {
   type: BuiltinSectionType;
+  /** heading shown instead of the block's own */
+  title?: string;
+  /** header (hero) only */
+  subtitle?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  countdown?: boolean;
+  fileId?: string | null;
 }
 export interface BannerPageSection extends PageSectionBase {
   type: "banner";

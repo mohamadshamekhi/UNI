@@ -187,10 +187,26 @@ describe('conference page layout', () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');
     await bad([{ id: 'x', type: 'video', area: 'top' }]).expect(400);
-    await bad([{ id: 'x', type: 'header', area: 'top', fileId: null }]).expect(400); // built-ins carry no data
+    await bad([{ id: 'x', type: 'details', area: 'top', fileId: null }]).expect(400); // only the hero carries a picture
     const foreign = await image(other);
     await bad([{ id: 'x', type: 'banner', area: 'top', fileId: foreign }]).expect(400);
     const confidential = await image(tf, 'case_attachment');
     await bad([{ id: 'x', type: 'banner', area: 'top', fileId: confidential }]).expect(400);
+  });
+
+  it('sections take a style and the hero its own words, picture and countdown switch', async () => {
+    const pic = await image(tf);
+    const header = { id: 'header', type: 'header', title: 'همایش ملی', subtitle: 'دهمین دوره', primaryLabel: 'همین حالا ثبت‌نام کنید', secondaryLabel: 'ارسال مقاله', countdown: false, fileId: pic };
+    const people = { id: 'p1', type: 'people', items: [], eyebrow: 'چهره‌ها', intro: 'سخنرانان کلیدی همایش', align: 'center', variant: 'plain' };
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [header, people] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as Section[];
+    expect(sections[0]).toMatchObject(header);
+    expect(sections[1]).toMatchObject(people);
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${pic}`).expect(200);
+    const bad = (sec: Record<string, unknown>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [sec] } });
+    await bad({ id: 'c', type: 'cover', primaryLabel: 'فقط برای سربرگ' }).expect(400);
+    await bad({ ...people, align: 'end' }).expect(400);
+    await bad({ ...header, primaryLabel: '   ' }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 });

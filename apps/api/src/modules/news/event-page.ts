@@ -13,9 +13,30 @@ export const BUILTIN_SECTIONS = ['header', 'cover', 'details', 'description', 'r
 type Builtin = (typeof BUILTIN_SECTIONS)[number];
 
 // `area` is the first layout (three areas); rows replaced it and old pages are converted on read
-const common = { id: z.string().min(1).max(40), area: z.enum(PAGE_AREAS).optional(), hidden: z.boolean().optional() };
+const common = {
+  id: z.string().min(1).max(40),
+  area: z.enum(PAGE_AREAS).optional(),
+  hidden: z.boolean().optional(),
+  eyebrow: z.string().max(80).optional(),
+  intro: z.string().max(500).optional(),
+  align: z.enum(['start', 'center']).optional(),
+  variant: z.enum(['card', 'plain']).optional(),
+};
+const label = z.string().trim().min(1).max(40).optional();
 const sectionSchema = z.union([
-  z.object({ ...common, type: z.enum(BUILTIN_SECTIONS) }).strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('header'),
+      title: z.string().max(200).optional(),
+      subtitle: z.string().max(300).optional(),
+      primaryLabel: label,
+      secondaryLabel: label,
+      countdown: z.boolean().optional(),
+      fileId: z.string().uuid().nullable().optional(),
+    })
+    .strict(),
+  z.object({ ...common, type: z.enum(['cover', 'details', 'description', 'registration']), title: z.string().max(120).optional() }).strict(),
   z
     .object({
       ...common,
@@ -190,7 +211,7 @@ export function cleanPage(page: EventPage): EventPage {
 /** Images and files the page shows; only these (and the cover) are served publicly. */
 export function pageFileIds(page: EventPage | null | undefined): string[] {
   return (page?.sections ?? []).flatMap((s) => {
-    if (s.type === 'banner') return s.fileId ? [s.fileId] : [];
+    if (s.type === 'banner' || s.type === 'header') return s.fileId ? [s.fileId] : [];
     if (s.type === 'people' || s.type === 'sponsors' || s.type === 'announcements') return s.items.flatMap((p) => (p.fileId ? [p.fileId] : []));
     if (s.type === 'downloads') return s.items.map((d) => d.fileId);
     return [];

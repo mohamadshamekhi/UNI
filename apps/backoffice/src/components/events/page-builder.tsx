@@ -9,7 +9,7 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
@@ -200,7 +200,13 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     try {
       // empty rows show nothing; they are dropped rather than saved
       const kept = rows.filter((r) => r.columns.some((c) => c.length));
-      await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections: sections.map((s) => ({ ...s, area: undefined })), rows: kept } } });
+      // blank words mean "the default", not an empty label
+      const clean = sections.map((s) => {
+        const c: Record<string, unknown> = { ...s, area: undefined };
+        for (const k of ["title", "subtitle", "primaryLabel", "secondaryLabel", "eyebrow", "intro"]) if (typeof c[k] === "string" && !(c[k] as string).trim() && (k !== "title" || isBuiltin(s))) c[k] = undefined;
+        return c;
+      });
+      await api(`/v1/admin/events/${eventId}`, { method: "PATCH", tenant: slug, body: { page: { sections: clean, rows: kept } } });
       await qc.invalidateQueries({ queryKey: ["event-admin", slug, eventId] });
       setRows(kept);
       setDirty(false);
@@ -268,11 +274,11 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
         <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
           {s.hidden ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
         </IconButton>
+        <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+          {open === s.id ? "بستن" : "ویرایش"}
+        </Button>
         {!isBuiltin(s) && (
           <>
-            <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
-              {open === s.id ? "بستن" : "ویرایش"}
-            </Button>
             <IconButton label={`حذف «${LABEL[s.type]}»`} onClick={() => remove(s.id)}>
               <Trash2 aria-hidden className="size-4 text-danger" />
             </IconButton>
@@ -287,7 +293,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     <div className="flex flex-col gap-5" data-guide="event-page-builder">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
-          صفحه‌ی همایش از چند ردیف ساخته می‌شود و هر ردیف یک نوار تمام‌عرض در سایت است. برای هر ردیف تعداد و پهنای ستون‌ها و رنگ زمینه را انتخاب کنید و بخش‌ها را با کشیدن (یا فهرست «جابه‌جایی») در هر ستونی که می‌خواهید بگذارید. ستون اول، ستون راست صفحه است. «سربرگ» همیشه یک ردیف کامل است و اولین بنر (یا تصویر رویداد) تصویر آن می‌شود.
+          صفحه‌ی همایش از چند ردیف ساخته می‌شود و هر ردیف یک نوار تمام‌عرض در سایت است. برای هر ردیف تعداد و پهنای ستون‌ها و رنگ زمینه را انتخاب کنید و بخش‌ها را با کشیدن (یا فهرست «جابه‌جایی») در هر ستونی که می‌خواهید بگذارید. ستون اول، ستون راست صفحه است. «سربرگ» همیشه یک ردیف کامل است. با «ویرایش» هر بخش، متن و ظاهرش را تعیین کنید؛ عنوان، دکمه‌ها و تصویر سربرگ هم همان‌جا تنظیم می‌شوند.
         </p>
         <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
           <ExternalLink aria-hidden className="size-4" />
@@ -445,7 +451,119 @@ function Summary({ s }: { s: EventPageSection }) {
   return note ? <span className="ms-2 text-xs font-normal text-muted-foreground">{note}</span> : null;
 }
 
-function Editor({ s, slug, eventId, dates, files, onChange }: { s: EventPageSection; slug: string; eventId: string; dates: EventDates; files: FileMeta; onChange: (p: Partial<EventPageSection>) => void }) {
+function Editor(props: { s: EventPageSection; slug: string; eventId: string; dates: EventDates; files: FileMeta; onChange: (p: Partial<EventPageSection>) => void }) {
+  const { s, slug, eventId, onChange } = props;
+  if (s.type === "header") return <HeroEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  return (
+    <>
+      <Content {...props} />
+      <LookEditor s={s} onChange={onChange} />
+    </>
+  );
+}
+
+const BUILTIN_TITLE: Partial<Record<EventPageSection["type"], string>> = { description: "درباره رویداد", details: "", registration: "", cover: "" };
+
+/** heading, eyebrow, intro, alignment and frame of any section */
+function LookEditor({ s, onChange }: { s: EventPageSection; onChange: (p: Partial<EventPageSection>) => void }) {
+  return (
+    <fieldset className="grid gap-4 border-t border-border px-3 py-3 sm:grid-cols-2">
+      <legend className="sr-only">ظاهر و متن بخش</legend>
+      <p className="text-sm font-semibold sm:col-span-2">ظاهر و متن بخش</p>
+      {isBuiltin(s) && s.type !== "header" && (
+        <Field label="عنوان بخش" hint={BUILTIN_TITLE[s.type] ? `خالی یعنی «${BUILTIN_TITLE[s.type]}».` : "خالی یعنی بدون عنوان."}>
+          {(p) => <Input {...p} value={"title" in s ? (s.title ?? "") : ""} maxLength={120} onChange={(e) => onChange({ title: e.target.value } as Partial<EventPageSection>)} />}
+        </Field>
+      )}
+      <Field label="روتیتر" hint="خط کوتاه بالای عنوان، مثل «برنامه» یا «چهره‌ها».">
+        {(p) => <Input {...p} value={s.eyebrow ?? ""} maxLength={80} onChange={(e) => onChange({ eyebrow: e.target.value })} />}
+      </Field>
+      <Field label="توضیح کوتاه زیر عنوان" className="sm:col-span-2">
+        {(p) => <Textarea {...p} value={s.intro ?? ""} maxLength={500} className="min-h-20" onChange={(e) => onChange({ intro: e.target.value })} />}
+      </Field>
+      <Field label="چینش عنوان">
+        {(p) => (
+          <Select {...p} value={s.align ?? "start"} onChange={(e) => onChange({ align: e.target.value as SectionAlign })}>
+            <option value="start">راست‌چین</option>
+            <option value="center">وسط‌چین</option>
+          </Select>
+        )}
+      </Field>
+      <Field label="قاب">
+        {(p) => (
+          <Select {...p} value={s.variant ?? "card"} onChange={(e) => onChange({ variant: e.target.value as SectionVariant })}>
+            <option value="card">کارت (با قاب و سایه)</option>
+            <option value="plain">ساده (بدون قاب، روی زمینه‌ی ردیف)</option>
+          </Select>
+        )}
+      </Field>
+    </fieldset>
+  );
+}
+
+/** the page hero: its words, buttons, countdown and picture */
+function HeroEditor({ s, slug, eventId, onChange }: { s: BuiltinPageSection; slug: string; eventId: string; onChange: (p: Partial<EventPageSection>) => void }) {
+  const toast = useToast();
+  const [preview, setPreview] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const saved = s.fileId ? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${s.fileId}` : null;
+  return (
+    <div className="grid gap-4 border-t border-border px-3 py-3 sm:grid-cols-2">
+      <Field label="عنوان بزرگ" hint="خالی یعنی عنوان رویداد." className="sm:col-span-2">
+        {(p) => <Input {...p} value={s.title ?? ""} maxLength={200} onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <Field label="خط بالای عنوان" hint="مثل «دهمین همایش ملی» یا شعار همایش." className="sm:col-span-2">
+        {(p) => <Input {...p} value={s.subtitle ?? ""} maxLength={300} onChange={(e) => onChange({ subtitle: e.target.value })} />}
+      </Field>
+      <Field label="متن دکمه‌ی ثبت‌نام" hint="خالی یعنی «ثبت‌نام در رویداد».">
+        {(p) => <Input {...p} value={s.primaryLabel ?? ""} maxLength={40} onChange={(e) => onChange({ primaryLabel: e.target.value })} />}
+      </Field>
+      <Field label="متن دکمه‌ی مقاله" hint="وقتی فراخوان باز است؛ خالی یعنی «ارسال مقاله».">
+        {(p) => <Input {...p} value={s.secondaryLabel ?? ""} maxLength={40} onChange={(e) => onChange({ secondaryLabel: e.target.value })} />}
+      </Field>
+      <label className="flex cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" className="size-4 accent-primary" checked={s.countdown !== false} onChange={(e) => onChange({ countdown: e.target.checked })} />
+        شمارش معکوس تا آغاز رویداد نمایش داده شود
+      </label>
+      <div className="flex flex-col gap-2 sm:col-span-2">
+        <span className="text-sm font-medium">تصویر سربرگ</span>
+        {(preview || saved) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview ?? saved!} alt="پیش‌نمایش تصویر سربرگ" className="max-h-40 w-fit rounded-xl object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border px-4 text-sm hover:border-primary/50">
+            <ImagePlus aria-hidden className="size-4" />
+            {uploading ? "در حال بارگذاری…" : s.fileId ? "تعویض تصویر" : "انتخاب تصویر"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setUploading(true);
+                setPreview(URL.createObjectURL(f));
+                void uploadFile(slug, f, "news_image")
+                  .then((m) => onChange({ fileId: m.id }), (err) => toast(errorMessage(err)))
+                  .finally(() => setUploading(false));
+              }}
+            />
+          </label>
+          {s.fileId && (
+            <button type="button" onClick={() => { setPreview(null); onChange({ fileId: null }); }} className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-xl px-3 text-sm text-danger hover:bg-danger-bg">
+              <X aria-hidden className="size-4" />
+              حذف تصویر
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">بدون تصویر، تصویر رویداد نمایش داده می‌شود. پیشنهاد: تصویر ۴:۳، دست‌کم ۱۲۰۰ پیکسل عرض.</p>
+      </div>
+    </div>
+  );
+}
+
+function Content({ s, slug, eventId, dates, files, onChange }: { s: EventPageSection; slug: string; eventId: string; dates: EventDates; files: FileMeta; onChange: (p: Partial<EventPageSection>) => void }) {
   if (s.type === "banner") return <BannerEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
   if (s.type === "dates") return <DatesEditor s={s} dates={dates} onChange={onChange} />;
   if (s.type === "people") return <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;

@@ -12,8 +12,8 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
-import { About, Announcements, Band, Banner, Downloads, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
+import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
+import { About, Announcements, Band, Banner, Downloads, Framed, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -73,14 +73,10 @@ export default function EventPage() {
       {(e) => {
         // the organiser's layout (panel → «صفحه همایش»); built-in blocks always exist
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
-        // the title block becomes the page hero (unless moved to the side column); the first banner
-        // at the top of the page — or else the event's cover — is its picture
-        const header = visible.find((sec) => sec.type === "header");
-        const heroOn = !!header;
-        // until the hero has its own picture setting, the page's first banner is its picture
-        const heroBanner = heroOn ? (visible.find((sec) => sec.type === "banner") as BannerPageSection | undefined) : undefined;
-        const coverInHero = heroOn && !heroBanner?.fileId && !!e.coverFileId;
-        const heroImage = heroBanner?.fileId ? fileUrl(slug, e.id, heroBanner.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
+        // the title block is the page hero: its own picture (set in the panel) or else the event's cover
+        const header = visible.find((sec) => sec.type === "header") as BuiltinPageSection | undefined;
+        const coverInHero = !!header && !header.fileId && !!e.coverFileId;
+        const heroImage = header?.fileId ? fileUrl(slug, e.id, header.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
         const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
           cover: () =>
             e.coverFileId && !coverInHero && (
@@ -217,7 +213,7 @@ export default function EventPage() {
             </div>
           </aside>
           ),
-          banner: (sec) => (sec.type === "banner" && sec.id !== heroBanner?.id ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
+          banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
@@ -244,12 +240,12 @@ export default function EventPage() {
                 {REGISTRATION_STATUS[e.mine.status].label}
               </span>
             ) : (
-              e.registration.open && <JumpLink href="#register">{e.feeAmount ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد"}</JumpLink>
+              e.registration.open && <JumpLink href="#register">{header?.primaryLabel || (e.feeAmount ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد")}</JumpLink>
             )}
             {cfp?.open && (
               <a href="#call" className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white ring-1 ring-gold-bright/60 transition-colors hover:bg-white/10">
                 <FileText aria-hidden className="size-4 text-gold-bright" />
-                ارسال مقاله
+                {header?.secondaryLabel || "ارسال مقاله"}
               </a>
             )}
           </>
@@ -270,7 +266,7 @@ export default function EventPage() {
               if (only.length === 1 && only[0]!.type === "header") {
                 return (
                   <Fragment key={r.id}>
-                    <Hero e={e} slug={slug} image={heroImage} subtitle={heroBanner?.subtitle} cta={cta} first={i === 0} />
+                    <Hero e={e} slug={slug} image={heroImage} title={header?.title} subtitle={header?.subtitle} countdown={header?.countdown !== false} cta={cta} first={i === 0} />
                     {i === 0 && <SectionNav items={navItems} />}
                   </Fragment>
                 );
@@ -280,9 +276,9 @@ export default function EventPage() {
                   {r.columns.map((col, c) => (
                     <div key={c} className={`flex min-w-0 flex-col gap-8 ${narrow(r.layout, c) ? "lg:sticky lg:top-32 lg:self-start" : ""}`}>
                       {col.map((sec) => (
-                        <div key={sec.id} id={`s-${sec.id}`} className="min-w-0 scroll-mt-36">
+                        <Framed key={sec.id} id={`s-${sec.id}`} s={sec} shell={SHELLED.has(sec.type)}>
                           {blocks[sec.type]!(sec)}
-                        </div>
+                        </Framed>
                       ))}
                     </div>
                   ))}
@@ -298,3 +294,5 @@ export default function EventPage() {
 
 /** the narrow column of a two-thirds / one-third row stays in view while the wide one scrolls */
 const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);
+/** blocks drawn in the shared section frame (they take the heading, eyebrow and intro themselves) */
+const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text"]);
