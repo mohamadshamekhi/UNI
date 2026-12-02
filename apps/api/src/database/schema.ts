@@ -770,7 +770,20 @@ export interface DownloadsPageSection extends PageSectionBase {
   title?: string;
   items: { name: string; fileId: string; note?: string }[];
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection | DownloadsPageSection;
+/** announcements (e.g. «تمدید مهلت ارسال مقاله»): title, day, plain-text body, optional poster */
+export interface AnnouncementsPageSection extends PageSectionBase {
+  type: 'announcements';
+  title?: string;
+  items: { title: string; date: string; body?: string; fileId: string | null }[];
+}
+export type EventPageSection =
+  | BuiltinPageSection
+  | BannerPageSection
+  | DatesPageSection
+  | PeoplePageSection
+  | SponsorsPageSection
+  | DownloadsPageSection
+  | AnnouncementsPageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }

@@ -6,10 +6,10 @@ import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
 import { Button } from "@uni/shared/ui/button";
-import { Field, Input, Select } from "@uni/shared/ui/field";
+import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { uploadFile } from "@/components/news/upload";
 
 /**
@@ -35,19 +35,21 @@ const LABEL: Record<EventPageSection["type"], string> = {
   people: "سخنرانان / دبیران",
   sponsors: "حامیان و نمایه‌ها",
   downloads: "فایل‌ها برای دانلود",
+  announcements: "اطلاعیه‌ها",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads";
+type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements";
 const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
   { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
   { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
   { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)", area: "main" },
   { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)", area: "main" },
   { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)", area: "side" },
+  { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)", area: "main" },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads"];
+const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements"];
 type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
@@ -103,7 +105,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             ? { id: newId(), type: "sponsors", area: adding.area, title: "حامیان و نمایه‌ها", items: [] }
             : adding.type === "downloads"
               ? { id: newId(), type: "downloads", area: adding.area, title: "فایل‌ها", items: [] }
-              : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
+              : adding.type === "announcements"
+                ? { id: newId(), type: "announcements", area: adding.area, title: "اطلاعیه‌ها", items: [] }
+                : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
     change([...sections, s]);
     setOpen(s.id);
   };
@@ -114,6 +118,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     if (sections.some((s) => s.type === "people" && s.items.some((p) => !p.name.trim()))) return toast("نام هر سخنران یا دبیر را بنویسید.");
     if (sections.some((s) => s.type === "people" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند سخنران باید با http:// یا https:// شروع شود.");
     if (sections.some((s) => s.type === "downloads" && s.items.some((d) => !d.name.trim()))) return toast("برای هر فایل یک نام بنویسید.");
+    if (sections.some((s) => s.type === "announcements" && s.items.some((a) => !a.title.trim() || !a.date))) return toast("هر اطلاعیه باید عنوان و تاریخ داشته باشد.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => !p.name.trim()))) return toast("نام هر حامی را بنویسید؛ برای کسانی که تصویر را نمی‌بینند هم خوانده می‌شود.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
     setSaving(true);
@@ -248,6 +253,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                   {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
                   {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
                   {s.type === "people" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} نفر` : "بدون نفر"}</span>}
+                  {s.type === "announcements" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} اطلاعیه` : "بدون اطلاعیه"}</span>}
                   {s.type === "downloads" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} فایل` : "بدون فایل"}</span>}
                   {s.type === "sponsors" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} حامی` : "بدون حامی"}</span>}
                 </span>
@@ -281,6 +287,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
               {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
               {s.type === "people" && open === s.id && <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
+              {s.type === "announcements" && open === s.id && <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "downloads" && open === s.id && <DownloadsEditor s={s} slug={slug} files={files} onChange={(p) => patch(s.id, p)} />}
               {s.type === "sponsors" && open === s.id && <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
             </li>
@@ -711,6 +718,103 @@ function DownloadsEditor({ s, slug, files, onChange }: { s: DownloadsPageSection
         />
       </label>
       <p className="-mt-2 text-xs text-muted-foreground">PDF، Word، Excel یا تصویر؛ حداکثر ۲۰ مگابایت. این فایل‌ها برای همه قابل دانلودند.</p>
+    </div>
+  );
+}
+
+type Announcement = AnnouncementsPageSection["items"][number];
+
+function AnnouncementsEditor({ s, slug, eventId, onChange }: { s: AnnouncementsPageSection; slug: string; eventId: string; onChange: (p: Partial<AnnouncementsPageSection>) => void }) {
+  const toast = useToast();
+  const uid = useId();
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState<number | null>(null);
+  const items = s.items;
+  const setItems = (next: Announcement[]) => onChange({ items: next });
+  const setItem = (i: number, p: Partial<Announcement>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const swap = (i: number, j: number) => {
+    const next = [...items];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setItems(next);
+  };
+  const today = day(new Date().toISOString());
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="اطلاعیه‌ها" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      {/* the newest goes on top, the way visitors read announcements */}
+      <Button size="sm" variant="secondary" className="self-start" disabled={items.length >= 30} onClick={() => setItems([{ title: "", date: today, fileId: null }, ...items])}>
+        <Plus aria-hidden className="size-4" />
+        اطلاعیه‌ی تازه (بالای فهرست)
+      </Button>
+      {items.length === 0 ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز اطلاعیه‌ای ندارد.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {items.map((a, i) => {
+            const n = (i + 1).toLocaleString("fa-IR");
+            const src = a.fileId ? (previews[a.fileId] ?? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${a.fileId}`) : null;
+            return (
+              <li key={i} className="flex flex-col gap-2 rounded-xl border border-border p-3">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+                  <Input aria-label={`عنوان اطلاعیه ${n}`} placeholder="عنوان (مثلاً: تمدید مهلت ارسال مقاله)" value={a.title} maxLength={200} aria-invalid={!a.title.trim() || undefined} onChange={(e) => setItem(i, { title: e.target.value })} />
+                  <div>
+                    <label htmlFor={`${uid}-d${i}`} className="sr-only">
+                      تاریخ اطلاعیه {n}
+                    </label>
+                    <JalaliDateInput id={`${uid}-d${i}`} aria-invalid={!a.date || undefined} value={a.date} onChange={(d) => setItem(i, { date: d })} />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <IconButton label={`بالاتر بردن اطلاعیه ${n}`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
+                      <ArrowUp aria-hidden className="size-4" />
+                    </IconButton>
+                    <IconButton label={`پایین‌تر بردن اطلاعیه ${n}`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)}>
+                      <ArrowDown aria-hidden className="size-4" />
+                    </IconButton>
+                    <IconButton label={`حذف اطلاعیه ${n}`} onClick={() => setItems(items.filter((_, j) => j !== i))}>
+                      <Trash2 aria-hidden className="size-4 text-danger" />
+                    </IconButton>
+                  </div>
+                </div>
+                <Textarea aria-label={`متن اطلاعیه ${n}`} placeholder="متن اطلاعیه (اختیاری)" value={a.body ?? ""} maxLength={2000} className="min-h-24" onChange={(e) => setItem(i, { body: e.target.value || undefined })} />
+                <div className="flex flex-wrap items-center gap-3">
+                  {src && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={src} alt="" className="h-16 w-auto rounded-lg border border-border object-cover" />
+                  )}
+                  <label className="cursor-pointer text-sm text-primary underline">
+                    {uploading === i ? "در حال بارگذاری…" : a.fileId ? "تعویض پوستر" : "افزودن پوستر (اختیاری)"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      aria-label={`پوستر اطلاعیه ${n}`}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setUploading(i);
+                        void uploadFile(slug, f, "news_image")
+                          .then(
+                            (m) => {
+                              setPreviews((x) => ({ ...x, [m.id]: URL.createObjectURL(f) }));
+                              setItem(i, { fileId: m.id });
+                            },
+                            (err) => toast(errorMessage(err)),
+                          )
+                          .finally(() => setUploading(null));
+                      }}
+                    />
+                  </label>
+                  {a.fileId && (
+                    <button type="button" className="cursor-pointer text-sm text-danger" onClick={() => setItem(i, { fileId: null })}>
+                      حذف پوستر
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </div>
   );
 }

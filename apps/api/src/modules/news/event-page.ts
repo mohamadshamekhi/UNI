@@ -80,6 +80,25 @@ const sectionSchema = z.union([
         .max(20),
     })
     .strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('announcements'),
+      title: z.string().max(120).optional(),
+      items: z
+        .array(
+          z
+            .object({
+              title: z.string().trim().min(1).max(200),
+              date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+              body: z.string().max(2000).optional(),
+              fileId: z.string().uuid().nullable(),
+            })
+            .strict(),
+        )
+        .max(30),
+    })
+    .strict(),
 ]);
 export const pageSchema = z.object({ sections: z.array(sectionSchema).max(40) }).strict();
 
@@ -107,7 +126,7 @@ export function normalizePage(page: EventPage | null | undefined): EventPage {
 export function pageFileIds(page: EventPage | null | undefined): string[] {
   return (page?.sections ?? []).flatMap((s) => {
     if (s.type === 'banner') return s.fileId ? [s.fileId] : [];
-    if (s.type === 'people' || s.type === 'sponsors') return s.items.flatMap((p) => (p.fileId ? [p.fileId] : []));
+    if (s.type === 'people' || s.type === 'sponsors' || s.type === 'announcements') return s.items.flatMap((p) => (p.fileId ? [p.fileId] : []));
     if (s.type === 'downloads') return s.items.map((d) => d.fileId);
     return [];
   });

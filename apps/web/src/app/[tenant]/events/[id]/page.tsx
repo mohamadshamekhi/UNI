@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Download, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Download, Megaphone, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useId, useState, type FormEvent, type ReactNode } from "react";
@@ -12,7 +12,7 @@ import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -217,6 +217,7 @@ export default function EventPage() {
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
+          announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
           downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
@@ -429,6 +430,47 @@ function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection; slug:
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+/** Organiser's announcements in their order (newest on top by default); recent ones marked new. */
+function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug: string; eventId: string }) {
+  const headingId = useId();
+  // "new" = within the last week, Tehran calendar; fixed for this visit
+  const [weekAgo] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - 7 * 86_400_000)));
+  if (!s.items.length) return null;
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
+        <Megaphone aria-hidden className="size-5 text-primary" />
+        {s.title?.trim() || "اطلاعیه‌ها"}
+      </h2>
+      <ol className="mt-3 flex flex-col divide-y divide-border">
+        {s.items.map((a, i) => {
+          const poster = a.fileId ? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${a.fileId}` : null;
+          return (
+            <li key={i} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <time dateTime={a.date} className="tabular">
+                    {fmtDate(`${a.date}T12:00:00Z`)}
+                  </time>
+                  {a.date >= weekAgo && <Badge tone="info">تازه</Badge>}
+                </p>
+                <h3 className="mt-1 font-bold leading-7">{a.title}</h3>
+                {a.body && <p className="mt-1.5 text-sm leading-7 whitespace-pre-line text-muted-foreground">{a.body}</p>}
+              </div>
+              {poster && (
+                <a href={poster} target="_blank" rel="noopener" className="shrink-0 sm:w-40" aria-label={`پوستر «${a.title}» در اندازه‌ی کامل`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={poster} alt="" loading="lazy" className="w-full rounded-2xl border border-border object-cover" />
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }

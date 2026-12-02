@@ -130,6 +130,23 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('announcements keep their posters public and need a title and a day', async () => {
+    const poster = await image(tf);
+    const items = [
+      { title: 'تمدید مهلت ارسال مقاله', date: '2026-12-01', body: 'مهلت ارسال تا ۱۴ آذر تمدید شد.\nبرای ارسال وارد سامانه شوید.', fileId: poster },
+      { title: 'آغاز ثبت‌نام', date: '2026-11-20', fileId: null },
+    ];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'an', type: 'announcements', area: 'main', items }] } }).expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as (Section & { items?: unknown[] })[];
+    expect(sections[0]).toMatchObject({ type: 'announcements', items });
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${poster}`).expect(200);
+    const bad = (item: Record<string, unknown>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'an', type: 'announcements', area: 'main', items: [item] }] } });
+    await bad({ title: '', date: '2026-12-01', fileId: null }).expect(400);
+    await bad({ title: 'بدون تاریخ', fileId: null }).expect(400);
+    await bad({ title: 'متن بلند', date: '2026-12-01', body: 'ا'.repeat(2001), fileId: null }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');
