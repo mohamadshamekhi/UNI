@@ -48,6 +48,8 @@ export interface Guide {
   requires?: string;
   /** First-time visitors of this page are offered the guide. */
   offerOn?: RegExp;
+  /** Offer on every visit of `offerOn`, not just the first ("no thanks" only hides it for that visit). */
+  alwaysOffer?: boolean;
   /** Wording of that first-time offer; defaults to the title and summary. */
   offer?: { title: string; body: string; accept: string; decline: string };
   steps: GuideStep[];
@@ -148,7 +150,8 @@ export function GuideProvider({ base, userKey, guides, children }: { base: strin
 
   const start = (id: string) => {
     const g = guides.find((x) => x.id === id);
-    if (g) go(g, 0);
+    // start where the visitor already is (e.g. halfway through the form), else at the beginning
+    if (g) go(g, Math.max(0, g.steps.findIndex((s) => s.page.test(page))));
   };
 
   const end = (done = guide && active ? active.step >= guide.steps.length - 1 : false) => {
@@ -156,7 +159,18 @@ export function GuideProvider({ base, userKey, guides, children }: { base: strin
     setActive(null);
   };
 
-  const offer = !active && userKey ? guides.find((g) => g.offerOn?.test(page) && !seen[g.id]) : undefined;
+  // "no thanks" on an always-offered guide hides it until the visitor opens another page
+  const [declinedOn, setDeclinedOn] = useState<string | null>(null);
+  const [visited, setVisited] = useState(page);
+  if (visited !== page) {
+    // a new page is a new visit: an always-offered guide may ask again
+    setVisited(page);
+    setDeclinedOn(null);
+  }
+  const offer =
+    !active && userKey
+      ? guides.find((g) => g.offerOn?.test(page) && (g.alwaysOffer ? declinedOn !== `${g.id}:${page}` : !seen[g.id]))
+      : undefined;
 
   return (
     <GuideContext.Provider value={{ guides, start }}>
@@ -186,7 +200,7 @@ export function GuideProvider({ base, userKey, guides, children }: { base: strin
         <Offer
           guide={offer}
           onStart={() => start(offer.id)}
-          onDismiss={() => mark(offer.id, "dismissed")}
+          onDismiss={() => (offer.alwaysOffer ? setDeclinedOn(`${offer.id}:${page}`) : mark(offer.id, "dismissed"))}
         />
       )}
     </GuideContext.Provider>

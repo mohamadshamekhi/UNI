@@ -15,7 +15,9 @@ export const GUIDES: Guide[] = [
     title: "ساخت همایش",
     summary: "ساخت همایش یا وبینار، باز کردن ثبت‌نام و دریافت مقاله.",
     requires: "event.manage",
-    offerOn: EVENTS,
+    // for now offered every time someone opens the events list or a new event
+    offerOn: /^\/events(\/new)?$/,
+    alwaysOffer: true,
     steps: [
       {
         page: EVENTS,
