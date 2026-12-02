@@ -1,7 +1,7 @@
 // Shapes returned by apps/api (v1). Keep in sync until the OpenAPI client is generated.
 
 export type TenantStatus = "draft" | "active" | "suspended" | "archived";
-export type MembershipStatus = "draft" | "pending_review" | "needs_revision" | "active" | "rejected" | "suspended" | "ended";
+export type MembershipStatus = "draft" | "pending_review" | "needs_revision" | "active" | "rejected" | "suspended" | "ended" | "author";
 export type MembershipKind = "student" | "faculty" | "staff" | "guest";
 export type ScopeType = "tenant" | "unit" | "unit_tree" | "case";
 
@@ -520,6 +520,8 @@ export type EventVisibility = "own_tenant" | "selected_tenants" | "public";
 export interface RegistrationRule {
   members?: boolean;
   authenticated?: boolean;
+  /** call for papers only: anyone with an account, members or not */
+  anyone?: boolean;
   roles?: string[];
   units?: { id: string; tree?: boolean }[];
   tenants?: string[];
@@ -577,6 +579,8 @@ export interface CallForPapers {
   eligible: boolean;
   /** papers stay with the organising university: guests from other universities cannot submit */
   ownMembersOnly: boolean;
+  /** anyone with an account may submit (outside authors); signed-out visitors can make one */
+  openToAll?: boolean;
   flow: PaperFlow | null;
 }
 

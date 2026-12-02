@@ -186,9 +186,19 @@ export default function EventPage() {
                 ) : session.isPending ? (
                   <div aria-hidden className="mt-3 h-11 animate-pulse rounded-full bg-muted" />
                 ) : !session.data ? (
-                  <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold hover:bg-muted">
-                    ورود برای ارسال مقاله
-                  </Link>
+                  <>
+                    <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold hover:bg-muted">
+                      ورود برای ارسال مقاله
+                    </Link>
+                    {e.callForPapers.openToAll && (
+                      <p className="mt-2 text-center text-sm text-muted-foreground">
+                        عضو دانشگاه نیستید؟{" "}
+                        <Link href={`/${slug}/signup?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="font-medium text-primary underline">
+                          ساخت حساب
+                        </Link>
+                      </p>
+                    )}
+                  </>
                 ) : e.callForPapers.eligible ? (
                   <Link href={`/${slug}/papers/new?event=${e.id}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-primary text-sm font-semibold text-primary hover:bg-primary/5">
                     ارسال مقاله به همایش

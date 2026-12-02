@@ -29,7 +29,9 @@ export type MembershipStatus =
   | 'active'
   | 'rejected'
   | 'suspended'
-  | 'ended';
+  | 'ended'
+  /** outside author: no membership rights, only their own papers (migration 0014) */
+  | 'author';
 export type ScopeType = 'tenant' | 'unit' | 'unit_tree' | 'case';
 export type OtpPurpose = 'login' | 'register' | 'reset_password' | 'verify_mobile';
 export type ScanStatus = 'pending' | 'clean' | 'infected' | 'error' | 'skipped';
@@ -722,6 +724,8 @@ export interface RegistrationRule {
   units?: { id: string; tree?: boolean }[];
   tenants?: string[];
   authenticated?: boolean;
+  /** call for papers only: anyone with an account, members or not (outside authors, migration 0014) */
+  anyone?: boolean;
 }
 
 export type PaperCallStatus = 'none' | 'pending' | 'approved' | 'rejected';

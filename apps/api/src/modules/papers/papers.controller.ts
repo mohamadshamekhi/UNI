@@ -170,33 +170,42 @@ export class PapersController {
   ) {}
 
   // author
+  // anyone signed in: someone about to become an outside author has no membership yet
+  @TenantScoped({ membership: 'any' })
   @Get('paper-tracks')
   tracks() {
+    if (!requestContext.get().userId) throw new AppError('UNAUTHENTICATED');
     return this.papers.tracks();
   }
 
+  @TenantScoped({ membership: 'any' })
   @Get('me/papers')
   mine() {
     return this.papers.myPapers();
   }
 
+  // outside authors get their membership here, on their first paper to a call open to everyone
+  @TenantScoped({ membership: 'any' })
   @Post('papers')
   async create(@Body() body: PaperBody) {
     const p = await this.papers.createDraft(body);
     return this.views.author(p.id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Get('papers/:id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.views.author(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Patch('papers/:id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: PaperPatch) {
     await this.papers.updateDraft(id, body);
     return this.views.author(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Post('papers/:id/submit')
   @HttpCode(200)
   async submit(@Param('id', ParseUUIDPipe) id: string, @Body() body: SubmitBody) {
@@ -204,6 +213,7 @@ export class PapersController {
     return this.views.author(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Post('papers/:id/final')
   @HttpCode(200)
   async final(@Param('id', ParseUUIDPipe) id: string, @Body() body: FinalBody) {
@@ -211,12 +221,14 @@ export class PapersController {
     return this.views.author(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Post('papers/:id/fee')
   @HttpCode(200)
   fee(@Param('id', ParseUUIDPipe) id: string) {
     return this.papers.payFee(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Post('papers/:id/revision')
   @HttpCode(200)
   async revision(@Param('id', ParseUUIDPipe) id: string, @Body() body: RevisionBody) {
@@ -224,6 +236,7 @@ export class PapersController {
     return this.views.author(id);
   }
 
+  @TenantScoped({ membership: 'author' })
   @Post('papers/:id/withdraw')
   @HttpCode(200)
   async withdraw(@Param('id', ParseUUIDPipe) id: string, @Body() body: ReasonBody) {

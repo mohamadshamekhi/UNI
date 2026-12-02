@@ -381,14 +381,25 @@ function EventEditor({ event }: { event?: EventRow }) {
               {v.paperTrackId && (
                 <>
                   <Field label="مهلت ارسال مقاله">{(p) => <DateTimeInput id={p.id} value={v.paperDeadline} onChange={(x) => set({ paperDeadline: x })} />}</Field>
-                  <Field label="چه کسانی مقاله بفرستند؟" hint="مقاله‌ها در همین دانشگاه داوری می‌شوند؛ فقط اعضای آن می‌توانند بفرستند.">
+                  <Field
+                    label="چه کسانی مقاله بفرستند؟"
+                    hint={
+                      v.paperRule?.anyone
+                        ? "هر کسی با یک حساب کاربری؛ افراد بیرون از دانشگاه با شماره موبایل حساب می‌سازند و «نویسنده مهمان» می‌شوند، بی‌آن‌که عضو دانشگاه شوند."
+                        : "مقاله‌ها در همین دانشگاه داوری می‌شوند؛ فقط اعضای آن می‌توانند بفرستند."
+                    }
+                  >
                     {(p) => (
                       <Select
                         {...p}
-                        value={v.paperRule?.units?.length ? "units" : v.paperRule?.roles?.length ? "roles" : "members"}
-                        onChange={(e) => set({ paperRule: e.target.value === "members" ? null : e.target.value === "units" ? { units: v.organizerUnitId ? [{ id: v.organizerUnitId, tree: true }] : [] } : { roles: [] } })}
+                        value={v.paperRule?.anyone ? "anyone" : v.paperRule?.units ? "units" : v.paperRule?.roles ? "roles" : "members"}
+                        onChange={(e) => {
+                          const k = e.target.value;
+                          set({ paperRule: k === "members" ? null : k === "anyone" ? { anyone: true } : k === "units" ? { units: v.organizerUnitId ? [{ id: v.organizerUnitId, tree: true }] : [] } : { roles: [] } });
+                        }}
                       >
                         <option value="members">همه اعضای دانشگاه</option>
+                        <option value="anyone">همه، حتی افراد بیرون از دانشگاه</option>
                         <option value="units">اعضای واحدهای مشخص</option>
                         <option value="roles">دارندگان نقش‌های مشخص</option>
                       </Select>

@@ -17,6 +17,7 @@ export const MEMBERSHIP_STATUS: Record<MembershipStatus, { label: string; tone: 
   rejected: { label: "ردشده", tone: "danger" },
   suspended: { label: "معلق", tone: "warning" },
   ended: { label: "تمام‌شده", tone: "neutral" },
+  author: { label: "نویسنده مهمان", tone: "neutral" },
 };
 
 export const MEMBERSHIP_KIND: Record<MembershipKind, string> = {

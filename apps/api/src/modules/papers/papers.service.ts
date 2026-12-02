@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { requestContext } from '../../common/context/request-context.js';
+import { AUTHOR_STATUSES } from '../../common/auth/decorators.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
 import {
@@ -183,12 +184,16 @@ export class PapersService implements OnModuleInit {
   // ── author ─────────────────────────────────────────────────────────────
 
   async createDraft(input: PaperInput) {
-    const me = this.me();
-    if (!(await this.acl.hasAnywhere('paper.submit'))) throw new AppError('FORBIDDEN', { permission: 'paper.submit' });
+    const ctx = requestContext.get();
+    if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
+    const member = ctx.membershipStatus === 'active';
+    if (member && !(await this.acl.hasAnywhere('paper.submit'))) throw new AppError('FORBIDDEN', { permission: 'paper.submit' });
     return this.db.run(async (tx) => {
       if (!input.eventId && !input.trackId) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
+      if (!member) await this.becomeOutsideAuthor(tx, input.eventId);
+      const me = this.me();
       // a conference paper always goes to the event's own track
-      const trackId = input.eventId ? (await this.callForPapers(tx, input.eventId, me.membershipId)).trackId : input.trackId;
+      const trackId = input.eventId ? (await this.callForPapers(tx, input.eventId, me.membershipId, member)).trackId : input.trackId;
       const [track] = await tx.select().from(paperTracks).where(and(eq(paperTracks.id, trackId), eq(paperTracks.active, true))).limit(1);
       if (!track) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
       const [p] = await tx
@@ -209,13 +214,39 @@ export class PapersService implements OnModuleInit {
   }
 
   /**
+   * Someone who is not an active member may send a paper only to a call open to everyone. Without
+   * any membership here they get an outside-author one (status "author": no member rights, only
+   * their papers); applicants still in review keep their request and submit under it.
+   */
+  private async becomeOutsideAuthor(tx: Executor, eventId: string | null | undefined) {
+    const ctx = requestContext.get();
+    const open = eventId ? (await tx.execute<{ anyone: boolean }>(sql`select coalesce((paper_rule->>'anyone')::boolean, false) as anyone from events where id = ${eventId}`)).rows[0]?.anyone : false;
+    // someone already known here (outside author, applicant) is told the call is for a group
+    if (!open) throw new AppError(ctx.membershipId ? 'CALL_FOR_PAPERS_NOT_ELIGIBLE' : 'MEMBERSHIP_REQUIRED');
+    if (ctx.membershipId) {
+      if (!AUTHOR_STATUSES.has(ctx.membershipStatus ?? '')) throw new AppError('MEMBERSHIP_REQUIRED');
+      return;
+    }
+    const [m] = await tx
+      .insert(memberships)
+      .values({ tenantId: ctx.tenant!.id, userId: ctx.userId!, kind: 'guest', status: 'author' })
+      .onConflictDoNothing()
+      .returning({ id: memberships.id });
+    const id = m?.id ?? (await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.tenantId, ctx.tenant!.id), eq(memberships.userId, ctx.userId!))).limit(1))[0]?.id;
+    if (!id) throw new AppError('MEMBERSHIP_REQUIRED');
+    ctx.membershipId = id;
+    ctx.membershipStatus = 'author';
+    await this.audit.record({ action: 'membership.outside_author', actorUserId: ctx.userId!, targetType: 'membership', targetId: id, after: { eventId } });
+  }
+
+  /**
    * EVT-11: an event's call for papers — open (published, before the paper deadline) and the author
    * matches its submission rule (members of the organising university by default, or chosen units /
    * roles). Returns the track every paper of this call goes to.
    */
-  async callForPapers(tx: Executor, eventId: string, membershipId: string): Promise<{ trackId: string; title: string }> {
+  async callForPapers(tx: Executor, eventId: string, membershipId: string, member: boolean): Promise<{ trackId: string; title: string }> {
     const e = (
-      await tx.execute<{ id: string; title: string; status: string; paper_track_id: string | null; paper_deadline: Date | null; paper_call_status: string; paper_rule: { members?: boolean; roles?: string[]; units?: { id: string; tree?: boolean }[] } | null }>(
+      await tx.execute<{ id: string; title: string; status: string; paper_track_id: string | null; paper_deadline: Date | null; paper_call_status: string; paper_rule: { members?: boolean; anyone?: boolean; roles?: string[]; units?: { id: string; tree?: boolean }[] } | null }>(
         sql`select id, title, status, paper_track_id, paper_deadline, paper_call_status, paper_rule from events where id = ${eventId}`,
       )
     ).rows[0];
@@ -223,6 +254,9 @@ export class PapersService implements OnModuleInit {
     if (!e || !e.paper_track_id || e.paper_call_status !== 'approved' || ['draft', 'cancelled', 'held'].includes(e.status)) throw new AppError('CALL_FOR_PAPERS_CLOSED');
     if (e.paper_deadline && new Date(e.paper_deadline) < new Date()) throw new AppError('CALL_FOR_PAPERS_CLOSED');
     const rule = e.paper_rule ?? { members: true };
+    if (rule.anyone) return { trackId: e.paper_track_id, title: e.title };
+    // member rules need an active member; outside authors only reach calls open to everyone
+    if (!member) throw new AppError('CALL_FOR_PAPERS_NOT_ELIGIBLE');
     let ok = !!rule.members;
     if (!ok && rule.roles?.length) {
       ok = !!(
@@ -285,7 +319,7 @@ export class PapersService implements OnModuleInit {
       const p = await this.load(tx, paperId);
       if (p.authorMembershipId !== me.membershipId) throw new AppError('NOT_FOUND');
       await this.lock(tx, p, ['draft']);
-      if (p.eventId) await this.callForPapers(tx, p.eventId, me.membershipId);
+      if (p.eventId) await this.callForPapers(tx, p.eventId, me.membershipId, requestContext.get().membershipStatus === 'active');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       if (!track?.active) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
       const now = new Date();
@@ -788,6 +822,10 @@ export class PapersService implements OnModuleInit {
   // ── lists ──────────────────────────────────────────────────────────────
 
   myPapers() {
+    const ctx = requestContext.get();
+    if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
+    // signed in but no papers here yet (no membership, or one that cannot hold papers)
+    if (!ctx.membershipId || !AUTHOR_STATUSES.has(ctx.membershipStatus ?? '')) return Promise.resolve([]);
     const me = this.me();
     return this.db.run((tx) =>
       tx

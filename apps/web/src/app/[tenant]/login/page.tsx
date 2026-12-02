@@ -97,6 +97,11 @@ function LoginInner() {
       )}
       <p className="mt-8 border-t border-border pt-6 text-center text-sm text-muted-foreground">
         حساب ندارید؟ <Link href={`/${slug}/register`} className="text-primary underline">ثبت‌نام کنید</Link>
+        <br />
+        از بیرون دانشگاه برای رویداد یا ارسال مقاله آمده‌اید؟{" "}
+        <Link href={`/${slug}/signup${sp.get("next") ? `?next=${encodeURIComponent(sp.get("next")!)}` : ""}`} className="text-primary underline">
+          ساخت حساب بدون عضویت
+        </Link>
       </p>
     </AuthFrame>
   );

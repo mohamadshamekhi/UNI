@@ -92,7 +92,7 @@ export function FlowEditor({ value: f, onChange }: { value: PaperFlow; onChange:
 
 const STATUS = {
   pending: { icon: Clock3, cls: "bg-warning-bg text-foreground", text: "در انتظار تأیید مدیر دانشگاه؛ تا تأیید، مقاله‌ای پذیرفته نمی‌شود." },
-  approved: { icon: CheckCircle2, cls: "bg-success-bg text-foreground", text: "فراخوان تأیید شده است و اعضا می‌توانند مقاله بفرستند." },
+  approved: { icon: CheckCircle2, cls: "bg-success-bg text-foreground", text: "فراخوان تأیید شده است و مقاله‌ها پذیرفته می‌شوند." },
   rejected: { icon: XCircle, cls: "bg-danger-bg text-foreground", text: "فراخوان رد شد؛ پس از اصلاح، دوباره برای تأیید بفرستید." },
 } as const;
 

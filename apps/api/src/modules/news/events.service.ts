@@ -36,6 +36,7 @@ const flowSchema = z
 const paperRuleSchema = z
   .object({
     members: z.boolean().optional(),
+    anyone: z.boolean().optional(),
     roles: z.array(z.string().max(60)).max(20).optional(),
     units: z.array(z.object({ id: z.string().uuid(), tree: z.boolean().optional() })).max(20).optional(),
   })
@@ -525,7 +526,8 @@ export class EventsService implements OnModuleInit {
 
   /**
    * EVT-11 for the event page: the call's track, deadline and whether this viewer may submit.
-   * Papers live in the organising university, so only its own members can submit.
+   * Papers live in the organising university: its own members can submit, and when the call is open
+   * to everyone, anyone signed in on that university's site (they become an outside author).
    */
   private async callInfo(e: EventRow, userId: string | null) {
     if (!e.paperTrackId) return null;
@@ -533,8 +535,10 @@ export class EventsService implements OnModuleInit {
     if (e.paperCallStatus !== 'approved') return null;
     const open = ['published', 'registration_open', 'registration_closed'].includes(e.status) && (!e.paperDeadline || e.paperDeadline > new Date());
     const sameTenant = requestContext.get().tenant!.id === e.tenantId;
-    const check = userId && sameTenant ? await this.eligible({ ...e, registrationRule: e.paperRule ?? { members: true } }, userId) : null;
-    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, eligible: !!check?.ok && !!check.membershipId, ownMembersOnly: !sameTenant, flow: e.paperFlow };
+    const openToAll = !!e.paperRule?.anyone;
+    const check = userId && sameTenant && !openToAll ? await this.eligible({ ...e, registrationRule: e.paperRule ?? { members: true } }, userId) : null;
+    const eligible = openToAll ? !!userId && sameTenant : !!check?.ok && !!check.membershipId;
+    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, eligible, ownMembersOnly: !sameTenant && !openToAll, openToAll, flow: e.paperFlow };
   }
 
   /** EVT-03: may this signed-in user register? Evaluated against the organising tenant. */
