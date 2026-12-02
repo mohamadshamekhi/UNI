@@ -1,18 +1,19 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Download, Megaphone, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileText } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Fragment, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
-import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
-import { EVENT_STATUS, REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
+import { fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
+import { REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { BannerPageSection, EventDetail, EventPageSection, PageArea } from "@uni/shared/types";
+import { About, Announcements, Banner, CompactTitle, Downloads, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -71,46 +72,47 @@ export default function EventPage() {
     <QueryView query={q}>
       {(e) => {
         // the organiser's layout (panel → «صفحه همایش»); built-in blocks always exist
+        const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
+        // the title block becomes the page hero (unless moved to the side column); the first banner
+        // at the top of the page — or else the event's cover — is its picture
+        const header = visible.find((sec) => sec.type === "header");
+        const heroOn = !!header && header.area !== "side";
+        const heroBanner = heroOn ? (visible.find((sec) => sec.type === "banner" && sec.area === "top") as BannerPageSection | undefined) : undefined;
+        const coverInHero = heroOn && !heroBanner?.fileId && !!e.coverFileId;
+        const heroImage = heroBanner?.fileId ? fileUrl(slug, e.id, heroBanner.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
         const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
           cover: () =>
-            e.coverFileId && (
+            e.coverFileId && !coverInHero && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`/api/proxy/v1/tenants/${slug}/events/${e.id}/cover`} alt="" className="aspect-[16/9] w-full rounded-3xl object-cover" />
+              <img src={`/api/proxy/v1/tenants/${slug}/events/${e.id}/cover`} alt="" className="aspect-[16/9] w-full rounded-[1.75rem] object-cover" />
             ),
-          header: () => (
-            <header className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={EVENT_STATUS[e.status].tone}>{EVENT_STATUS[e.status].label}</Badge>
-                {e.category && <span className="text-sm text-muted-foreground">{e.category}</span>}
-                {e.host && <span className="text-sm text-muted-foreground">· میزبان: {e.host.nameFa}</span>}
-              </div>
-              <h1 className="text-2xl font-black leading-[1.6] sm:text-3xl">{e.title}</h1>
-              {e.organizer && <p className="text-muted-foreground">برگزارکننده: {e.organizer}</p>}
-            </header>
-          ),
-          details: () => (
-            <dl data-guide="event-info" className="grid gap-3 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2">
-              <Info icon={CalendarDays} label="زمان">
-                {fmtDateTime(e.startsAt)} تا {fmtDateTime(e.endsAt)}
-              </Info>
-              {e.location && <Info icon={MapPin} label="مکان">{e.location}</Info>}
-              {e.onlineUrl && (
-                <Info icon={Video} label="برخط">
-                  {e.onlineUrl === "registered-only" ? "پیوند پس از ثبت‌نام نمایش داده می‌شود" : <a href={e.onlineUrl} target="_blank" rel="noopener noreferrer" dir="ltr" className="break-all text-primary underline">{e.onlineUrl}</a>}
-                </Info>
-              )}
-              {e.capacity && <Info icon={Users} label="ظرفیت">{fmtNum(e.taken)} از {fmtNum(e.capacity)} نفر</Info>}
-              <Info icon={Wallet} label="هزینه">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</Info>
-              {e.registrationDeadline && <Info icon={Clock} label="مهلت ثبت‌نام">{fmtDateTime(e.registrationDeadline)}</Info>}
-            </dl>
-          ),
-          description: () =>
-            e.descriptionHtml && <div className="rich" dangerouslySetInnerHTML={{ __html: e.descriptionHtml }} />,
+          header: () => (heroOn ? null : <CompactTitle e={e} />),
+          details: () => <Facts e={e} />,
+          description: () => e.descriptionHtml && <About html={e.descriptionHtml} />,
           registration: () => (
-            <aside aria-labelledby="reg" data-guide="event-register" className="h-fit rounded-3xl border border-border bg-card p-5">
-            <h2 id="reg" className="text-lg font-bold">ثبت‌نام</h2>
+            <aside id="register" aria-labelledby="reg" data-guide="event-register" className="h-fit scroll-mt-36 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04),0_24px_50px_-30px_rgb(15_23_42/0.45)]">
+            <div className="hero-band relative isolate overflow-hidden px-6 pt-5 pb-6 text-white">
+              <span aria-hidden className="aurora aurora-2 -top-16 -end-10 size-48 opacity-60" />
+              <h2 id="reg" className="text-sm font-semibold text-white/75">ثبت‌نام</h2>
+              <p className="mt-1 text-3xl font-black tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+              {e.capacity && (
+                <div className="mt-4">
+                  <p className="flex justify-between text-xs text-white/75">
+                    <span>ظرفیت</span>
+                    <span className="tabular">
+                      {fmtNum(e.taken)} از {fmtNum(e.capacity)}
+                    </span>
+                  </p>
+                  <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/15">
+                    <span className="block h-full rounded-full bg-gold-bright" style={{ width: `${Math.min(100, Math.round((e.taken / e.capacity) * 100))}%` }} />
+                  </span>
+                </div>
+              )}
+              {e.registrationDeadline && <p className="mt-3 text-xs text-white/75">مهلت ثبت‌نام: <span className="tabular">{fmtDateTime(e.registrationDeadline)}</span></p>}
+            </div>
+            <div className="p-6">
             {e.mine && e.mine.status !== "cancelled" ? (
-              <div className="mt-4 flex flex-col gap-3">
+              <div className="flex flex-col gap-3">
                 <p className="flex items-center gap-2 font-semibold">
                   <CheckCircle2 aria-hidden className="size-5 text-success" />
                   <Badge tone={REGISTRATION_STATUS[e.mine.status].tone}>{REGISTRATION_STATUS[e.mine.status].label}</Badge>
@@ -135,20 +137,20 @@ export default function EventPage() {
                 )}
               </div>
             ) : !e.registration.open ? (
-              <p className="mt-3 text-sm leading-7 text-muted-foreground">{e.status === "cancelled" ? "این رویداد لغو شده است." : "ثبت‌نام این رویداد در حال حاضر باز نیست."}</p>
+              <p className="text-sm leading-7 text-muted-foreground">{e.status === "cancelled" ? "این رویداد لغو شده است." : "ثبت‌نام این رویداد در حال حاضر باز نیست."}</p>
             ) : session.isPending ? (
-              <div aria-hidden className="mt-3 h-11 animate-pulse rounded-full bg-muted" />
+              <div aria-hidden className="h-11 animate-pulse rounded-full bg-muted" />
             ) : !session.data ? (
-              <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-col gap-3">
                 <p className="text-sm leading-7 text-muted-foreground">برای ثبت‌نام وارد حساب خود شوید.</p>
                 <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="inline-flex h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-on-primary">
                   ورود و ثبت‌نام
                 </Link>
               </div>
             ) : !e.registration.eligible ? (
-              <p className="mt-3 text-sm leading-7 text-muted-foreground">ثبت‌نام این رویداد برای گروه مشخصی است و شما در آن قرار ندارید.</p>
+              <p className="text-sm leading-7 text-muted-foreground">ثبت‌نام این رویداد برای گروه مشخصی است و شما در آن قرار ندارید.</p>
             ) : (
-              <form onSubmit={register} noValidate className="mt-4 flex flex-col gap-4">
+              <form onSubmit={register} noValidate className="flex flex-col gap-4">
                 {e.registration.full && <p role="status" className="rounded-2xl bg-warning-bg p-3 text-sm leading-7">ظرفیت تکمیل است؛ {e.waitlist ? "در فهرست انتظار قرار می‌گیرید." : "امکان ثبت‌نام نیست."}</p>}
                 {e.form.length > 0 && <FormFields fields={e.form} values={values} onChange={setValues} errors={fieldErrors} tenant={e.host?.slug ?? slug} showInternal={false} />}
                 {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -159,7 +161,7 @@ export default function EventPage() {
             )}
             {error && e.mine && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
             {e.callForPapers && (
-              <section aria-labelledby="cfp" data-guide="event-cfp" className="mt-5 border-t border-border pt-5">
+              <section id="call" aria-labelledby="cfp" data-guide="event-cfp" className="mt-6 scroll-mt-36 border-t border-border pt-6">
                 <h2 id="cfp" className="flex items-center gap-2 text-lg font-bold">
                   <FileText aria-hidden className="size-5 text-primary" />
                   فراخوان مقاله
@@ -211,9 +213,10 @@ export default function EventPage() {
                 )}
               </section>
             )}
+            </div>
           </aside>
           ),
-          banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
+          banner: (sec) => (sec.type === "banner" && sec.id !== heroBanner?.id ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
@@ -221,273 +224,62 @@ export default function EventPage() {
           announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
           downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
-        const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
-        const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
+        const order: PageArea[] = ["top", "main", "side"];
+        const shown = order.flatMap((a) => visible.filter((sec) => sec.area === a && blocks[sec.type]?.(sec)));
+        const area = (a: PageArea) =>
+          shown
+            .filter((sec) => sec.area === a)
+            .map((sec) => (
+              <div key={sec.id} id={`s-${sec.id}`} className="min-w-0 scroll-mt-36">
+                {blocks[sec.type]!(sec)}
+              </div>
+            ));
         const side = area("side");
+        const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن" };
+        const navItems = shown
+          .filter((sec) => NAV[sec.type])
+          .map((sec) => ({ id: `s-${sec.id}`, label: ("title" in sec && sec.title?.trim()) || NAV[sec.type]! }));
+        const cfp = e.callForPapers;
+        const cta = (
+          <>
+            {e.mine && e.mine.status !== "cancelled" ? (
+              <span className="inline-flex h-12 items-center gap-2 rounded-full bg-emerald-400/20 px-5 text-sm font-semibold text-emerald-100 ring-1 ring-emerald-300/40">
+                <CheckCircle2 aria-hidden className="size-4" />
+                {REGISTRATION_STATUS[e.mine.status].label}
+              </span>
+            ) : (
+              e.registration.open && <JumpLink href="#register">{e.feeAmount ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد"}</JumpLink>
+            )}
+            {cfp?.open && (
+              <a href="#call" className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white ring-1 ring-gold-bright/60 transition-colors hover:bg-white/10">
+                <FileText aria-hidden className="size-4 text-gold-bright" />
+                ارسال مقاله
+              </a>
+            )}
+          </>
+        );
         return (
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-            <Link href={`/${slug}/events`} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <ArrowRight aria-hidden className="size-4" />
-              همه رویدادها
-            </Link>
-            {area("top")}
-            <div className={side.length ? "grid gap-6 lg:grid-cols-[1fr_22rem]" : "flex flex-col"}>
-              <article className="flex min-w-0 flex-col gap-5">{area("main")}</article>
-              {side.length > 0 && <div className="flex h-fit min-w-0 flex-col gap-5 lg:sticky lg:top-24">{side}</div>}
+          // the hero and the section bar run full width (clipped by the site layout)
+          <div className="flex w-full flex-col gap-8 pb-6">
+            {heroOn ? (
+              <Hero e={e} slug={slug} image={heroImage} subtitle={heroBanner?.subtitle} cta={cta} />
+            ) : (
+              <Link href={`/${slug}/events`} className="mx-auto inline-flex w-full max-w-6xl items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+                <ArrowRight aria-hidden className="size-4" />
+                همه رویدادها
+              </Link>
+            )}
+            <SectionNav items={navItems} />
+            <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
+              {area("top")}
+              <div className={side.length ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]" : "flex flex-col"}>
+                <article className="flex min-w-0 flex-col gap-8">{area("main")}</article>
+                {side.length > 0 && <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-32">{side}</div>}
+              </div>
             </div>
           </div>
         );
       }}
     </QueryView>
-  );
-}
-
-function Info({ icon: Icon, label, children }: { icon: typeof MapPin; label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-3">
-      <Icon aria-hidden className="mt-1 size-5 shrink-0 text-muted-foreground" />
-      <div>
-        <dt className="text-xs text-muted-foreground">{label}</dt>
-        <dd className="mt-0.5 leading-7">{children}</dd>
-      </div>
-    </div>
-  );
-}
-
-/** Organiser's banner: a wide image with an optional subtitle over it. */
-function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: string; eventId: string }) {
-  const src = s.fileId ? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${s.fileId}` : null;
-  if (!src && !s.subtitle) return null;
-  return (
-    <section className={`relative isolate overflow-hidden rounded-3xl bg-muted ${s.size === "short" ? "aspect-[4/1] min-h-28" : "aspect-[16/6] min-h-44"}`}>
-      {src && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={s.subtitle ?? ""} className="absolute inset-0 -z-10 size-full object-cover" />
-      )}
-      {s.subtitle && (
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-5 pt-10 pb-5 sm:px-8 sm:pb-7">
-          <p className="text-lg font-black leading-8 text-white sm:text-2xl sm:leading-10">{s.subtitle}</p>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Organiser's key dates: past ones dimmed, the next one marked as upcoming. */
-function KeyDates({ s }: { s: DatesPageSection }) {
-  const headingId = useId();
-  if (!s.rows.length) return null;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const next = s.rows.findIndex((r) => r.date >= today);
-  return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
-      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
-        <CalendarClock aria-hidden className="size-5 text-primary" />
-        {s.title?.trim() || "تاریخ‌های مهم"}
-      </h2>
-      <ol className="mt-3 flex flex-col divide-y divide-border">
-        {s.rows.map((r, i) => {
-          const past = r.date < today;
-          return (
-            <li key={i} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 ${past ? "text-muted-foreground" : ""}`}>
-              <span className="font-medium">{r.label}</span>
-              <span className="flex flex-wrap items-center gap-2">
-                <time dateTime={r.date} className={`tabular font-semibold ${past ? "" : "text-foreground"}`}>
-                  {fmtDate(`${r.date}T12:00:00Z`)}
-                </time>
-                {r.note && <Badge tone="warning">{r.note}</Badge>}
-                {i === next ? <Badge tone="info">پیش رو</Badge> : past ? <span className="text-xs">گذشته</span> : null}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-/** Speakers / secretaries: photo (or initials), name, role; the card links out when given a link. */
-function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; eventId: string }) {
-  const headingId = useId();
-  if (!s.items.length) return null;
-  return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
-      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
-        <Users aria-hidden className="size-5 text-primary" />
-        {s.title?.trim() || "سخنرانان"}
-      </h2>
-      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
-        {s.items.map((p, i) => {
-          const initials = p.name.replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "").split(/\s+/).slice(0, 2).map((w) => w[0]).join("\u200c");
-          const body = (
-            <>
-              <span className="mx-auto grid size-24 place-items-center overflow-hidden rounded-full bg-muted text-xl font-black text-muted-foreground ring-4 ring-card">
-                {p.fileId ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${p.fileId}`} alt="" loading="lazy" className="size-full object-cover" />
-                ) : (
-                  <span aria-hidden>{initials}</span>
-                )}
-              </span>
-              <span className="mt-3 block font-bold leading-7">{p.name}</span>
-              {p.role && <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">{p.role}</span>}
-            </>
-          );
-          return (
-            <li key={i} className="text-center">
-              {p.link ? (
-                <a href={p.link} target="_blank" rel="noopener noreferrer" className="block rounded-2xl p-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary">
-                  {body}
-                </a>
-              ) : (
-                <div className="p-3">{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** Sponsors and indexing services: a row of logos (the name when there is none), linking out when given. */
-function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: string; eventId: string }) {
-  const headingId = useId();
-  if (!s.items.length) return null;
-  return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
-      <h2 id={headingId} className="text-lg font-bold">
-        {s.title?.trim() || "حامیان و نمایه‌ها"}
-      </h2>
-      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
-        {s.items.map((p, i) => {
-          const body = p.fileId ? (
-            // logos sit on white so dark-mode pages keep their colours
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${p.fileId}`} alt={p.name} title={p.name} loading="lazy" className="max-h-full max-w-full object-contain" />
-          ) : (
-            <span className="text-center text-sm font-semibold leading-6 text-slate-700">{p.name}</span>
-          );
-          const box = "flex h-24 items-center justify-center rounded-2xl border border-border bg-white p-3";
-          return (
-            <li key={i}>
-              {p.link ? (
-                <a href={p.link} target="_blank" rel="noopener noreferrer" aria-label={p.name} className={`${box} transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-primary`}>
-                  {body}
-                </a>
-              ) : (
-                <div className={box}>{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-const FILE_KIND: Record<string, string> = {
-  "application/pdf": "PDF",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
-  "image/png": "تصویر",
-  "image/jpeg": "تصویر",
-};
-
-/** Files to download (paper template, poster…): name, type and size, and a download button. */
-function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }> }) {
-  const headingId = useId();
-  if (!s.items.length) return null;
-  return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
-      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
-        <Download aria-hidden className="size-5 text-primary" />
-        {s.title?.trim() || "فایل‌ها"}
-      </h2>
-      <ul className="mt-3 flex flex-col divide-y divide-border">
-        {s.items.map((d, i) => {
-          const m = files[d.fileId];
-          return (
-            <li key={i} className="flex flex-wrap items-center gap-3 py-3">
-              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-info-bg text-primary">
-                <FileText className="size-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium leading-7">{d.name}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {[m ? FILE_KIND[m.mimeType] ?? "فایل" : null, m ? fmtBytes(m.sizeBytes) : null, d.note].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <a
-                href={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${d.fileId}?download=1`}
-                download
-                aria-label={`دانلود ${d.name}`}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted"
-              >
-                <Download aria-hidden className="size-4" />
-                دانلود
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** Organiser's announcements in their order (newest on top by default); recent ones marked new. */
-function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug: string; eventId: string }) {
-  const headingId = useId();
-  // "new" = within the last week, Tehran calendar; fixed for this visit
-  const [weekAgo] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - 7 * 86_400_000)));
-  if (!s.items.length) return null;
-  return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
-      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
-        <Megaphone aria-hidden className="size-5 text-primary" />
-        {s.title?.trim() || "اطلاعیه‌ها"}
-      </h2>
-      <ol className="mt-3 flex flex-col divide-y divide-border">
-        {s.items.map((a, i) => {
-          const poster = a.fileId ? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${a.fileId}` : null;
-          return (
-            <li key={i} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <time dateTime={a.date} className="tabular">
-                    {fmtDate(`${a.date}T12:00:00Z`)}
-                  </time>
-                  {a.date >= weekAgo && <Badge tone="info">تازه</Badge>}
-                </p>
-                <h3 className="mt-1 font-bold leading-7">{a.title}</h3>
-                {a.body && <p className="mt-1.5 text-sm leading-7 whitespace-pre-line text-muted-foreground">{a.body}</p>}
-              </div>
-              {poster && (
-                <a href={poster} target="_blank" rel="noopener" className="shrink-0 sm:w-40" aria-label={`پوستر «${a.title}» در اندازه‌ی کامل`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={poster} alt="" loading="lazy" className="w-full rounded-2xl border border-border object-cover" />
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-/** Organiser's free text (formatting cleaned by the API when saved). */
-function FreeText({ s }: { s: TextPageSection }) {
-  const headingId = useId();
-  if (!s.html.trim() && !s.title?.trim()) return null;
-  return (
-    <section aria-labelledby={s.title?.trim() ? headingId : undefined} className="rounded-3xl border border-border bg-card p-5">
-      {s.title?.trim() && (
-        <h2 id={headingId} className="mb-3 text-lg font-bold">
-          {s.title}
-        </h2>
-      )}
-      <div className="rich" dangerouslySetInnerHTML={{ __html: s.html }} />
-    </section>
   );
 }

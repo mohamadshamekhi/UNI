@@ -26,7 +26,7 @@ const AREAS: { key: PageArea; label: string; hint: string }[] = [
 ];
 
 const LABEL: Record<EventPageSection["type"], string> = {
-  header: "عنوان و برگزارکننده",
+  header: "سربرگ (عنوان، دکمه‌ها، شمارش معکوس)",
   cover: "تصویر رویداد",
   details: "اطلاعات رویداد (زمان، مکان، ظرفیت، هزینه)",
   description: "توضیحات",
@@ -154,7 +154,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     <div className="flex flex-col gap-5" data-guide="event-page-builder">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
-          جای هر بخش را در صفحه‌ی همایش تعیین کنید. نقشه‌ی زیر همان چیدمان سایت است: بالای صفحه در تمام عرض، و زیر آن ستون اصلی (راست) و ستون کناری (چپ). بخش‌های خود رویداد حذف نمی‌شوند ولی جابه‌جا و پنهان می‌شوند.
+          جای هر بخش را در صفحه‌ی همایش تعیین کنید. نقشه‌ی زیر همان چیدمان سایت است: بالای صفحه در تمام عرض، و زیر آن ستون اصلی (راست) و ستون کناری (چپ). بخش‌های خود رویداد حذف نمی‌شوند ولی جابه‌جا و پنهان می‌شوند. «سربرگ» همیشه بالای صفحه و در تمام عرض نمایش داده می‌شود و اولین بنرِ «بالای صفحه» (یا تصویر رویداد) تصویر آن می‌شود؛ اگر سربرگ را به ستون کناری ببرید، به‌صورت یک کارت ساده نمایش داده می‌شود.
         </p>
         <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
           <ExternalLink aria-hidden className="size-4" />

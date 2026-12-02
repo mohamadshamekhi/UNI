@@ -54,7 +54,8 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
   return (
     // signed-out visitors get the guide too (they sign in half-way); "seen" is kept per account
     <GuideProvider base={`/${slug}`} userKey={session.isPending ? undefined : (session.data?.id ?? "guest")} guides={GUIDES}>
-    <div style={style} className="flex min-h-screen flex-col">
+    <div style={style} className="flex min-h-screen flex-col overflow-x-clip">
+      {/* overflow-x-clip: full-bleed bands (event hero) may be a scrollbar wider than the page */}
       <TenantHeader slug={slug} tenant={tenant.data} overHero={landing} />
       {/* the landing page draws its own full-bleed hero; inner pages share the site container */}
       <main id="main" className={landing ? "flex-1" : `${CONTAINER} flex-1 pt-28 pb-16`}>
