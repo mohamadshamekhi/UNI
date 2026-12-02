@@ -1,14 +1,15 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, ImagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, FileUp, ImagePlus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
+import { fmtBytes } from "@uni/shared/format";
 import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { BannerPageSection, DatesPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { uploadFile } from "@/components/news/upload";
 
 /**
@@ -33,18 +34,21 @@ const LABEL: Record<EventPageSection["type"], string> = {
   dates: "تاریخ‌های مهم",
   people: "سخنرانان / دبیران",
   sponsors: "حامیان و نمایه‌ها",
+  downloads: "فایل‌ها برای دانلود",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors";
+type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads";
 const ADDABLE: { type: AddableType; label: string; area: PageArea }[] = [
   { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)", area: "top" },
   { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)", area: "side" },
   { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)", area: "main" },
   { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)", area: "main" },
+  { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)", area: "side" },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors"];
+const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads"];
+type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
 /** Dates already set on the event, offered as key-date rows. */
@@ -57,7 +61,7 @@ export interface EventDates {
 const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }: { slug: string; eventId: string; page: EventPage; portalUrl: string; disabled?: boolean; dates: EventDates }) {
+export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, files = {} }: { slug: string; eventId: string; page: EventPage; portalUrl: string; disabled?: boolean; dates: EventDates; files?: FileMeta }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [sections, setSections] = useState<EventPageSection[]>(page.sections);
@@ -97,7 +101,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }:
           ? { id: newId(), type: "people", area: adding.area, title: "سخنرانان", items: [] }
           : adding.type === "sponsors"
             ? { id: newId(), type: "sponsors", area: adding.area, title: "حامیان و نمایه‌ها", items: [] }
-            : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
+            : adding.type === "downloads"
+              ? { id: newId(), type: "downloads", area: adding.area, title: "فایل‌ها", items: [] }
+              : { id: newId(), type: "banner", area: adding.area, fileId: null, size: "tall" };
     change([...sections, s]);
     setOpen(s.id);
   };
@@ -107,6 +113,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }:
     if (incomplete) return toast("هر ردیف «تاریخ‌های مهم» باید عنوان و تاریخ داشته باشد.");
     if (sections.some((s) => s.type === "people" && s.items.some((p) => !p.name.trim()))) return toast("نام هر سخنران یا دبیر را بنویسید.");
     if (sections.some((s) => s.type === "people" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند سخنران باید با http:// یا https:// شروع شود.");
+    if (sections.some((s) => s.type === "downloads" && s.items.some((d) => !d.name.trim()))) return toast("برای هر فایل یک نام بنویسید.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => !p.name.trim()))) return toast("نام هر حامی را بنویسید؛ برای کسانی که تصویر را نمی‌بینند هم خوانده می‌شود.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
     setSaving(true);
@@ -146,10 +153,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates }:
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
-        <Zone area={AREAS[0]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+        <Zone area={AREAS[0]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.55fr)]">
-          <Zone area={AREAS[1]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
-          <Zone area={AREAS[2]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+          <Zone area={AREAS[1]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
+          <Zone area={AREAS[2]!} sections={sections} {...{ open, setOpen, move, relocate, patch, slug, eventId, dates, files }} onRemove={(id) => change(sections.filter((s) => s.id !== id))} />
         </div>
 
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-dashed border-border p-4" data-guide="event-page-add">
@@ -216,9 +223,10 @@ interface ZoneProps {
   slug: string;
   eventId: string;
   dates: EventDates;
+  files: FileMeta;
 }
 
-function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, slug, eventId, dates }: ZoneProps) {
+function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, slug, eventId, dates, files }: ZoneProps) {
   const here = sections.filter((s) => s.area === area.key);
   const headingId = useId();
   return (
@@ -240,6 +248,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
                   {s.type === "banner" && !s.fileId && <span className="ms-2 text-xs font-normal text-warning">تصویر ندارد</span>}
                   {s.type === "dates" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.rows.length ? `${s.rows.length.toLocaleString("fa-IR")} ردیف` : "بدون ردیف"}</span>}
                   {s.type === "people" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} نفر` : "بدون نفر"}</span>}
+                  {s.type === "downloads" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} فایل` : "بدون فایل"}</span>}
                   {s.type === "sponsors" && <span className="ms-2 text-xs font-normal text-muted-foreground">{s.items.length ? `${s.items.length.toLocaleString("fa-IR")} حامی` : "بدون حامی"}</span>}
                 </span>
                 <Select aria-label={`جای «${LABEL[s.type]}»`} className="h-8 w-auto text-xs" value={s.area} onChange={(e) => relocate(s.id, e.target.value as PageArea)}>
@@ -272,6 +281,7 @@ function Zone({ area, sections, open, setOpen, move, relocate, patch, onRemove, 
               {s.type === "banner" && open === s.id && <BannerEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
               {s.type === "dates" && open === s.id && <DatesEditor s={s} dates={dates} onChange={(p) => patch(s.id, p)} />}
               {s.type === "people" && open === s.id && <PeopleEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
+              {s.type === "downloads" && open === s.id && <DownloadsEditor s={s} slug={slug} files={files} onChange={(p) => patch(s.id, p)} />}
               {s.type === "sponsors" && open === s.id && <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={(p) => patch(s.id, p)} />}
             </li>
           ))}
@@ -593,6 +603,114 @@ function SponsorsEditor({ s, slug, eventId, onChange }: { s: SponsorsPageSection
         <Plus aria-hidden className="size-4" />
         افزودن حامی
       </Button>
+    </div>
+  );
+}
+
+type Download = DownloadsPageSection["items"][number];
+const ACCEPT_DOC = ".pdf,.docx,.xlsx,.png,.jpg,.jpeg";
+const KIND: Record<string, string> = {
+  "application/pdf": "PDF",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+  "image/png": "تصویر",
+  "image/jpeg": "تصویر",
+};
+
+function DownloadsEditor({ s, slug, files, onChange }: { s: DownloadsPageSection; slug: string; files: FileMeta; onChange: (p: Partial<DownloadsPageSection>) => void }) {
+  const toast = useToast();
+  // files uploaded in this visit (saved ones come with the event)
+  const [meta, setMeta] = useState<FileMeta>({});
+  const [busy, setBusy] = useState<number | "new" | null>(null);
+  const items = s.items;
+  const setItems = (next: Download[]) => onChange({ items: next });
+  const setItem = (i: number, p: Partial<Download>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const swap = (i: number, j: number) => {
+    const next = [...items];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setItems(next);
+  };
+  const upload = (f: File, at: number | "new") => {
+    setBusy(at);
+    void uploadFile(slug, f, "news_attachment")
+      .then(
+        (m) => {
+          setMeta((x) => ({ ...x, [m.id]: { mimeType: m.mimeType, sizeBytes: m.sizeBytes } }));
+          if (at === "new") setItems([...items, { name: f.name.replace(/\.[^.]+$/, ""), fileId: m.id }]);
+          else setItem(at, { fileId: m.id });
+        },
+        (err) => toast(errorMessage(err)),
+      )
+      .finally(() => setBusy(null));
+  };
+  const info = (id: string) => {
+    const m = meta[id] ?? files[id];
+    return m ? `${KIND[m.mimeType] ?? "فایل"} · ${fmtBytes(m.sizeBytes)}` : "فایل بارگذاری‌شده";
+  };
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="فایل‌ها" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      {items.length === 0 ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز فایلی اضافه نشده است.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {items.map((d, i) => {
+            const n = (i + 1).toLocaleString("fa-IR");
+            return (
+              <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl border border-border p-3">
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                  <Input aria-label={`نام فایل ${n}`} placeholder="نامی که نمایش داده می‌شود (مثلاً: قالب نگارش مقاله)" value={d.name} maxLength={160} aria-invalid={!d.name.trim() || undefined} onChange={(e) => setItem(i, { name: e.target.value })} />
+                  <Input aria-label={`یادداشت فایل ${n}`} placeholder="یادداشت (اختیاری؛ مثلاً: نسخه ۱۴۰۵)" value={d.note ?? ""} maxLength={160} onChange={(e) => setItem(i, { note: e.target.value || undefined })} />
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
+                    {info(d.fileId)}
+                    <label className="cursor-pointer text-primary underline">
+                      {busy === i ? "در حال بارگذاری…" : "تعویض فایل"}
+                      <input
+                        type="file"
+                        accept={ACCEPT_DOC}
+                        className="sr-only"
+                        aria-label={`تعویض فایل ${n}`}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) upload(f, i);
+                        }}
+                      />
+                    </label>
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <IconButton label={`بالاتر بردن فایل ${n}`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
+                    <ArrowUp aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`پایین‌تر بردن فایل ${n}`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)}>
+                    <ArrowDown aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`حذف فایل ${n}`} onClick={() => setItems(items.filter((_, j) => j !== i))}>
+                    <Trash2 aria-hidden className="size-4 text-danger" />
+                  </IconButton>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <label className={`inline-flex h-9 w-fit cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border px-3 text-sm hover:border-primary/50 ${items.length >= 20 ? "pointer-events-none opacity-50" : ""}`}>
+        <FileUp aria-hidden className="size-4" />
+        {busy === "new" ? "در حال بارگذاری…" : "افزودن فایل"}
+        <input
+          type="file"
+          accept={ACCEPT_DOC}
+          className="sr-only"
+          aria-label="افزودن فایل برای دانلود"
+          disabled={items.length >= 20}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) upload(f, "new");
+            e.target.value = "";
+          }}
+        />
+      </label>
+      <p className="-mt-2 text-xs text-muted-foreground">PDF، Word، Excel یا تصویر؛ حداکثر ۲۰ مگابایت. این فایل‌ها برای همه قابل دانلودند.</p>
     </div>
   );
 }

@@ -400,7 +400,7 @@ export class EventsService implements OnModuleInit {
         await tx.execute<{ status: RegistrationStatus; n: number }>(sql`select status, count(*)::int as n from event_registrations where event_id = ${id} group by status`)
       ).rows;
       const [{ papers }] = (await tx.execute<{ papers: number }>(sql`select count(*)::int as papers from papers where event_id = ${id} and status <> 'draft'`)).rows as [{ papers: number }];
-      return { ...e, page: normalizePage(e.page), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
+      return { ...e, page: normalizePage(e.page), pageFiles: await this.pageFileMeta(e.page), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
     });
   }
 
@@ -528,6 +528,17 @@ export class EventsService implements OnModuleInit {
     return e!;
   }
 
+  /** Type and size of the page's downloadable files, so visitors know what they are fetching. */
+  private async pageFileMeta(page: EventRow['page']) {
+    const ids = (page?.sections ?? []).flatMap((s) => (s.type === 'downloads' ? s.items.map((d) => d.fileId) : []));
+    if (!ids.length) return {};
+    const rows = await this.db.sys
+      .select({ id: fileObjects.id, mimeType: fileObjects.mimeType, sizeBytes: fileObjects.sizeBytes })
+      .from(fileObjects)
+      .where(inArray(fileObjects.id, [...new Set(ids)]));
+    return Object.fromEntries(rows.map((r) => [r.id, { mimeType: r.mimeType, sizeBytes: r.sizeBytes }]));
+  }
+
   /** An image the visible event's page shows (banner, …) — never any other file. */
   async pageFile(viewerTenantSlug: string, eventId: string, fileId: string) {
     const [t] = await this.db.sys.select({ id: tenants.id, status: tenants.status }).from(tenants).where(eq(tenants.slug, viewerTenantSlug)).limit(1);
@@ -625,6 +636,7 @@ export class EventsService implements OnModuleInit {
       onlineUrl: mine && ACTIVE.includes(mine.status) ? e.onlineUrl : e.onlineUrl ? 'registered-only' : null,
       coverFileId: e.coverFileId,
       page: normalizePage(e.page),
+      pageFiles: await this.pageFileMeta(e.page),
       status: e.status,
       capacity: e.capacity,
       taken,

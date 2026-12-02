@@ -619,13 +619,21 @@ export interface SponsorsPageSection extends PageSectionBase {
   title?: string;
   items: { name: string; fileId: string | null; link?: string }[];
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection;
+/** files to download (paper template, poster…): shown name + uploaded file + optional note */
+export interface DownloadsPageSection extends PageSectionBase {
+  type: "downloads";
+  title?: string;
+  items: { name: string; fileId: string; note?: string }[];
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection | DownloadsPageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }
 
 export interface EventDetail extends Omit<EventCard, "online" | "callForPapers"> {
   page: EventPage;
+  /** type and size of the page's downloadable files, by file id */
+  pageFiles?: Record<string, { mimeType: string; sizeBytes: number }>;
   callForPapers: CallForPapers | null;
   descriptionHtml: string | null;
   onlineUrl: string | null;

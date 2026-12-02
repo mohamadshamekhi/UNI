@@ -26,6 +26,7 @@ import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/componen
 
 interface EventRow {
   page?: EventPage;
+  pageFiles?: Record<string, { mimeType: string; sizeBytes: number }>;
   id: string;
   title: string;
   descriptionHtml: string | null;
@@ -237,7 +238,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       {tab === "registrations" && event ? (
         <Registrations event={event} />
       ) : tab === "page" && event ? (
-        <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} dates={{ startsAt: event.startsAt, paperDeadline: event.paperDeadline, registrationDeadline: event.registrationDeadline }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
+        <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} files={event.pageFiles} dates={{ startsAt: event.startsAt, paperDeadline: event.paperDeadline, registrationDeadline: event.registrationDeadline }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
       ) : (
         <fieldset disabled={!!closed} className="grid gap-5 xl:grid-cols-2">
           <Card title="اطلاعات رویداد" className="xl:col-span-2" guide="event-details">

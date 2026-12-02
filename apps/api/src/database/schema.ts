@@ -764,7 +764,13 @@ export interface SponsorsPageSection extends PageSectionBase {
   title?: string;
   items: { name: string; fileId: string | null; link?: string }[];
 }
-export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection;
+/** files to download (paper template, poster…): shown name + uploaded file + optional note */
+export interface DownloadsPageSection extends PageSectionBase {
+  type: 'downloads';
+  title?: string;
+  items: { name: string; fileId: string; note?: string }[];
+}
+export type EventPageSection = BuiltinPageSection | BannerPageSection | DatesPageSection | PeoplePageSection | SponsorsPageSection | DownloadsPageSection;
 export interface EventPage {
   sections: EventPageSection[];
 }

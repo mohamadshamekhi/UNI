@@ -1,18 +1,18 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarDays, CheckCircle2, Download, Clock, FileText, MapPin, Users, Video, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useId, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
-import { fmtDate, fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
+import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
 import { EVENT_STATUS, REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BannerPageSection, DatesPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
+import type { BannerPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PageArea, PeoplePageSection, SponsorsPageSection } from "@uni/shared/types";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -217,6 +217,7 @@ export default function EventPage() {
           dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
           people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
+          downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
         };
         const visible = (e.page?.sections ?? []).filter((sec) => !sec.hidden);
         const area = (a: PageArea) => visible.filter((sec) => sec.area === a).map((sec) => <Fragment key={sec.id}>{blocks[sec.type]?.(sec)}</Fragment>);
@@ -375,6 +376,55 @@ function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: string; 
               ) : (
                 <div className={box}>{body}</div>
               )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const FILE_KIND: Record<string, string> = {
+  "application/pdf": "PDF",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+  "image/png": "تصویر",
+  "image/jpeg": "تصویر",
+};
+
+/** Files to download (paper template, poster…): name, type and size, and a download button. */
+function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }> }) {
+  const headingId = useId();
+  if (!s.items.length) return null;
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-border bg-card p-5">
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-bold">
+        <Download aria-hidden className="size-5 text-primary" />
+        {s.title?.trim() || "فایل‌ها"}
+      </h2>
+      <ul className="mt-3 flex flex-col divide-y divide-border">
+        {s.items.map((d, i) => {
+          const m = files[d.fileId];
+          return (
+            <li key={i} className="flex flex-wrap items-center gap-3 py-3">
+              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-info-bg text-primary">
+                <FileText className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium leading-7">{d.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {[m ? FILE_KIND[m.mimeType] ?? "فایل" : null, m ? fmtBytes(m.sizeBytes) : null, d.note].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <a
+                href={`/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${d.fileId}?download=1`}
+                download
+                aria-label={`دانلود ${d.name}`}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted"
+              >
+                <Download aria-hidden className="size-4" />
+                دانلود
+              </a>
             </li>
           );
         })}

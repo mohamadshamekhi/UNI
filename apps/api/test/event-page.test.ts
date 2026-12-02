@@ -114,6 +114,22 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('downloads are served with their name as attachments, with type and size on the page', async () => {
+    const file = await image(tf, 'news_attachment');
+    const items = [{ name: 'قالب نگارش مقاله', fileId: file, note: 'نسخه ۱۴۰۵' }];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'dl', type: 'downloads', area: 'side', title: 'فایل‌ها', items }] } }).expect(200);
+    const body = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body;
+    expect(body.page.sections[0]).toMatchObject({ type: 'downloads', items });
+    expect(body.pageFiles[file]).toMatchObject({ mimeType: 'image/png', sizeBytes: PNG.length });
+    const res = await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${file}?download=1`).expect(200);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="banner\.png"; filename\*=UTF-8''banner\.png$/);
+    const inline = await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${file}`).expect(200);
+    expect(inline.headers['content-disposition']).toMatch(/^inline;/);
+    // a download needs a file and a name
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'dl', type: 'downloads', area: 'side', items: [{ name: 'بدون فایل' }] }] } }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('refuses malformed pages and images that are not this university’s public uploads', async () => {
     const bad = (sections: unknown[]) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections } });
     expect((await bad([{ id: 'x', type: 'banner', area: 'left', fileId: null }]).expect(400)).body.error.details.field).toBe('page');

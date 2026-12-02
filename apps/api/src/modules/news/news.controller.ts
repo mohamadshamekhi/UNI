@@ -188,10 +188,11 @@ class AttendanceBody {
   @IsBoolean() attended: boolean;
 }
 
-async function sendFile(res: Response, files: FilesService, file: Parameters<FilesService['read']>[0], cache: string) {
+async function sendFile(res: Response, files: FilesService, file: Parameters<FilesService['read']>[0], cache: string, download = false) {
   const data = await files.read(file);
   res.setHeader('Content-Type', file.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName ?? 'file')}"`);
+  const name = encodeURIComponent(file.originalName ?? 'file');
+  res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${name}"; filename*=UTF-8''${name}`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', cache);
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -235,9 +236,9 @@ export class NewsPublicFilesController {
   }
 
   @Get('events/:id/files/:fileId')
-  async pageFile(@Param('tenant') tenant: string, @Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Res() res: Response) {
+  async pageFile(@Param('tenant') tenant: string, @Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Query('download') download: string | undefined, @Res() res: Response) {
     const f = await this.events.pageFile(tenant, id, fileId);
-    await sendFile(res, this.files, f, 'public, max-age=300');
+    await sendFile(res, this.files, f, 'public, max-age=300', download === '1');
   }
 
   @Get('events/:id/cover')
