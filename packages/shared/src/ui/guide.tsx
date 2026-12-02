@@ -27,6 +27,13 @@ export interface GuideStep {
   link?: { href: string; label: string };
   /** The user moves on by doing this (e.g. saving); replaces the "next" button. */
   action?: string;
+  /**
+   * `data-guide` of the control the action needs (comma-separated for alternatives). When none is
+   * on the page the action cannot be done — e.g. the visitor may not submit to this call — so the
+   * step shows `actionUnavailable` and the guide ends there instead of waiting forever.
+   */
+  actionTarget?: string;
+  actionUnavailable?: string;
   /** Skip the step when its target is not on the page (e.g. a section that depends on settings). */
   optional?: boolean;
   /** With `optional`: a missing target ends the guide (nothing after it applies), e.g. no call for papers. */
@@ -166,6 +173,7 @@ export function GuideProvider({ base, userKey, guides, children }: { base: strin
             onBack={() => go(guide, active.step - 1)}
             onNext={() => (active.step >= guide.steps.length - 1 ? end(true) : go(guide, active.step + 1))}
             onSkip={() => (step.finishIfMissing || active.step >= guide.steps.length - 1 ? end(true) : go(guide, active.step + 1))}
+            onFinish={() => end(true)}
             onClose={() => end()}
           />
         ) : (
@@ -254,7 +262,7 @@ const CARD = "fixed z-[46] w-[min(22.5rem,calc(100vw-1.5rem))] rounded-2xl borde
 const GAP = 12;
 const PAD = 6;
 
-function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, onClose }: {
+function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, onFinish, onClose }: {
   guide: Guide;
   index: number;
   step: GuideStep;
@@ -263,9 +271,11 @@ function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, o
   onBack: () => void;
   onNext: () => void;
   onSkip: () => void;
+  onFinish: () => void;
   onClose: () => void;
 }) {
   const { rect, missing } = useTargetRect(step.target);
+  const actionReady = useAnyPresent(step.actionTarget);
   const card = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -335,7 +345,12 @@ function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, o
             {step.link.label}
           </a>
         )}
-        {step.action && <p className="mt-3 rounded-lg bg-info-bg px-3 py-2 font-medium leading-6">{step.action}</p>}
+        {step.action &&
+          (actionReady ? (
+            <p className="mt-3 rounded-lg bg-info-bg px-3 py-2 font-medium leading-6">{step.action}</p>
+          ) : (
+            <p className="mt-3 rounded-lg bg-warning-bg px-3 py-2 font-medium leading-6">{step.actionUnavailable ?? "این مرحله برای شما در دسترس نیست."}</p>
+          ))}
         <div className="mt-4 flex items-center justify-between gap-2">
           <button type="button" onClick={onClose} className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             {last ? "بستن" : "رد کردن راهنما"}
@@ -344,6 +359,11 @@ function StepCard({ guide, index, step, base, canBack, onBack, onNext, onSkip, o
             {canBack && (
               <Button variant="secondary" size="sm" onClick={onBack}>
                 قبلی
+              </Button>
+            )}
+            {step.action && !actionReady && (
+              <Button size="sm" onClick={onFinish}>
+                پایان
               </Button>
             )}
             {!step.action && (
@@ -369,6 +389,26 @@ function placement(rect: DOMRect | null, height: number): CSSProperties {
   if (rect.bottom + PAD + GAP + height <= vh - 8) return { top: rect.bottom + PAD + GAP, left };
   if (rect.top - PAD - GAP - height >= minTop) return { top: rect.top - PAD - GAP - height, left };
   return { bottom: 12, left };
+}
+
+/** Whether any of the comma-separated `data-guide` targets is on the page (true when none is asked). */
+function useAnyPresent(targets?: string) {
+  const [present, setPresent] = useState(true);
+  useEffect(() => {
+    if (!targets) return;
+    const selector = targets
+      .split(",")
+      .map((t) => `[data-guide="${t.trim()}"]`)
+      .join(",");
+    const check = () => setPresent(!!document.querySelector(selector));
+    const first = window.setTimeout(check, 0);
+    const timer = window.setInterval(check, 300);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [targets]);
+  return present;
 }
 
 /** Tracks the target's box (it can move as the page loads or scrolls); `missing` after a few seconds. */

@@ -187,7 +187,7 @@ export default function EventPage() {
                   <div aria-hidden className="mt-3 h-11 animate-pulse rounded-full bg-muted" />
                 ) : !session.data ? (
                   <>
-                    <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold hover:bg-muted">
+                    <Link href={`/${slug}/login?next=${encodeURIComponent(`/${slug}/events/${e.id}`)}`} data-guide="event-submit-login" className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold hover:bg-muted">
                       ورود برای ارسال مقاله
                     </Link>
                     {e.callForPapers.openToAll && (
@@ -200,7 +200,7 @@ export default function EventPage() {
                     )}
                   </>
                 ) : e.callForPapers.eligible ? (
-                  <Link href={`/${slug}/papers/new?event=${e.id}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-primary text-sm font-semibold text-primary hover:bg-primary/5">
+                  <Link href={`/${slug}/papers/new?event=${e.id}`} data-guide="event-submit" className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border border-primary text-sm font-semibold text-primary hover:bg-primary/5">
                     ارسال مقاله به همایش
                   </Link>
                 ) : (
