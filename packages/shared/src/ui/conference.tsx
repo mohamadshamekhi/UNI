@@ -193,7 +193,7 @@ export function CompactTitle({ e }: { e: EventDetail }) {
 // ─── in-page navigation ────────────────────────────────────────────────────
 
 /** Sticky tabs to the page's sections; the one in view is underlined. */
-export function SectionNav({ items }: { items: { id: string; label: string }[] }) {
+export function SectionNav({ items, onHero = true }: { items: { id: string; label: string }[]; /** false: the page has no hero to ride on */ onHero?: boolean }) {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     // the section whose top last passed under the bar; sections in the sticky side column are
@@ -227,7 +227,7 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
   if (items.length < 3) return null;
   return (
     // a floating glass pill: it rides on the hero's curve, then stays just under the site header
-    <nav aria-label="بخش‌های این صفحه" className="pointer-events-none sticky top-[4.75rem] z-30 -mt-12 -mb-1 flex justify-center px-4">
+    <nav aria-label="بخش‌های این صفحه" className={`pointer-events-none sticky top-[4.75rem] z-30 flex justify-center px-4 ${onHero ? "-mt-12 -mb-1" : "mb-2"}`}>
       <ul className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-card/85 p-1.5 shadow-[0_18px_40px_-20px_rgb(15_23_42/0.45)] ring-1 ring-border/70 backdrop-blur-xl [scrollbar-width:none]">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">

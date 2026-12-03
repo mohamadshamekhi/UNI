@@ -286,7 +286,7 @@ export default function EventPage() {
                 همه رویدادها
               </Link>
             )}
-            {!heroFirst && <SectionNav items={navItems} />}
+            {!heroFirst && <SectionNav items={navItems} onHero={false} />}
             {rows.map((r, i) => {
               const only = r.columns.flat();
               if (only.length === 1 && only[0]!.type === "header") {
