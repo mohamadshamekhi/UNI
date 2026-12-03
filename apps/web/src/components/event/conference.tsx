@@ -399,10 +399,11 @@ export function KeyDates({ s }: { s: DatesPageSection }) {
 }
 
 export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; eventId: string }) {
+  const center = useContext(LookContext).align === "center";
   if (!s.items.length) return null;
   return (
     <Shell icon={Users} title={s.title?.trim() || "سخنرانان"}>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-4">
+      <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] sm:[&>li]:w-44 ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const initials = p.name
             .replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "")
@@ -448,10 +449,11 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
 
 /** Logo wall; on hover-capable screens logos come into colour under the pointer. */
 export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: string; eventId: string }) {
+  const center = useContext(LookContext).align === "center";
   if (!s.items.length) return null;
   return (
     <Shell title={s.title?.trim() || "حامیان و نمایه‌ها"}>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-4">
+      <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] sm:[&>li]:w-[10.5rem] ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const body = p.fileId ? (
             // logos sit on white so they keep their colours in dark mode too
