@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, FileText } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -87,11 +87,15 @@ export default function EventPage() {
           details: () => <Facts e={e} />,
           description: () => e.descriptionHtml && <About html={e.descriptionHtml} />,
           registration: () => (
-            <aside id="register" aria-labelledby="reg" data-guide="event-register" className="h-fit scroll-mt-36 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04),0_24px_50px_-30px_rgb(15_23_42/0.45)]">
-            <div className="hero-band relative isolate overflow-hidden px-6 pt-5 pb-6 text-white">
+            <aside id="register" aria-labelledby="reg" data-guide="event-register" className="relative h-fit scroll-mt-36 rounded-[2rem] bg-card ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_40px_70px_-45px_rgb(15_23_42/0.55)]">
+            {/* a ticket: the price stub, a perforated tear line, the form below */}
+            <div className="hero-band relative isolate overflow-hidden rounded-t-[2rem] px-7 pt-6 pb-7 text-white">
               <span aria-hidden className="aurora aurora-2 -top-16 -end-10 size-48 opacity-60" />
-              <h2 id="reg" className="text-sm font-semibold text-white/75">ثبت‌نام</h2>
-              <p className="mt-1 text-3xl font-black tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+              <h2 id="reg" className="flex items-center justify-between text-sm font-semibold text-white/70">
+                بلیت ثبت‌نام
+                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/85">{e.registration.open ? "باز" : "بسته"}</span>
+              </h2>
+              <p className="mt-2 text-4xl font-black tracking-tight tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
               {e.capacity && (
                 <div className="mt-4">
                   <p className="flex justify-between text-xs text-white/75">
@@ -107,7 +111,11 @@ export default function EventPage() {
               )}
               {e.registrationDeadline && <p className="mt-3 text-xs text-white/75">مهلت ثبت‌نام: <span className="tabular">{fmtDateTime(e.registrationDeadline)}</span></p>}
             </div>
-            <div className="p-6">
+            <div aria-hidden className="relative h-0 border-t-2 border-dashed border-border/80">
+              <span className="absolute -top-3.5 -start-3.5 size-7 rounded-full bg-background" />
+              <span className="absolute -top-3.5 -end-3.5 size-7 rounded-full bg-background" />
+            </div>
+            <div className="p-7">
             {e.mine && e.mine.status !== "cancelled" ? (
               <div className="flex flex-col gap-3">
                 <p className="flex items-center gap-2 font-semibold">
@@ -250,7 +258,7 @@ export default function EventPage() {
               e.registration.open && <JumpLink href="#register">{header?.primaryLabel || (e.feeAmount ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد")}</JumpLink>
             )}
             {cfp?.open && (
-              <a href="#call" className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white ring-1 ring-gold-bright/60 transition-colors hover:bg-white/10">
+              <a href="#call" className="inline-flex h-13 items-center gap-2 rounded-full px-6 font-semibold text-white ring-1 ring-white/25 backdrop-blur transition-colors hover:bg-white/10 hover:ring-gold-bright/60">
                 <FileText aria-hidden className="size-4 text-gold-bright" />
                 {header?.secondaryLabel || "ارسال مقاله"}
               </a>
@@ -258,9 +266,11 @@ export default function EventPage() {
           </>
         );
         const heroFirst = rows[0]?.columns[0]?.[0]?.type === "header";
+        // phones: registration stays one tap away at the bottom of the screen
+        const showBar = e.registration.open && !(e.mine && e.mine.status !== "cancelled") && rows.some((r) => r.columns.some((c) => c.some((sec) => sec.type === "registration")));
         return (
           // bands run full width (clipped by the site layout)
-          <div className="flex w-full flex-col pb-6">
+          <div className={`flex w-full flex-col ${showBar ? "pb-28 lg:pb-6" : "pb-6"}`}>
             {!heroFirst && (
               <Link href={`/${slug}/events`} className="mx-auto mb-6 inline-flex w-full max-w-6xl items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
                 <ArrowRight aria-hidden className="size-4" />
@@ -292,6 +302,18 @@ export default function EventPage() {
                 </Band>
               );
             })}
+            {showBar && (
+              <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-border/70 bg-background/90 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">بلیت ثبت‌نام</p>
+                  <p className="font-black tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+                </div>
+                <a href="#register" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-on-primary">
+                  {header?.primaryLabel || "ثبت‌نام"}
+                  <ArrowLeft aria-hidden className="size-4" />
+                </a>
+              </div>
+            )}
           </div>
         );
       }}
