@@ -448,7 +448,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                         ردیف {fa(ri + 1)}
                         <span className="font-normal text-muted-foreground">· {hero ? "سربرگ" : l.label}</span>
                       </button>
-                      <div className={`grid items-start gap-6 ${hero ? "p-0 [&>div>div>section]:rounded-none" : row.width === "full" ? `${(row.background ?? "none") === "none" ? "" : "py-9"} ${FULL_BLEED}` : "px-5 py-9"} ${l.grid}`}>
+                      <div className={`grid items-start gap-6 ${hero ? "p-0 [&>div>div>section]:rounded-none" : row.width === "full" && row.columns.flat().every((id) => byId.get(id)?.type === "banner") ? `${(row.background ?? "none") === "none" ? "" : "py-9"} ${FULL_BLEED}` : "px-5 py-9"} ${l.grid}`}>
                         {row.columns.map((col, ci) => {
                           const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
                           return (

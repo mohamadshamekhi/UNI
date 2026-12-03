@@ -265,12 +265,13 @@ const BG: Record<RowBackground, string> = {
 export const FULL_BLEED = "[&_[data-banner]]:rounded-none";
 
 /** One organiser row: a full-width band with its columns laid out inside the page width. */
-export function Band({ layout, background = "none", width = "contained", children }: { layout: RowLayout; background?: RowBackground; width?: "contained" | "full"; children: ReactNode }) {
+export function Band({ layout, background = "none", width = "contained", flush = false, children }: { layout: RowLayout; background?: RowBackground; width?: "contained" | "full"; /** full width and only banners: no padding at all */ flush?: boolean; children: ReactNode }) {
+  const edge = width === "full" && flush;
   return (
     // a full-width row without a background of its own sits flush: no padding around it at all
-    <div className={`relative isolate mx-[calc(50%-50vw)] ${width === "full" && background === "none" ? "" : BG[background]}`}>
+    <div className={`relative isolate mx-[calc(50%-50vw)] ${edge && background === "none" ? "" : BG[background]}`}>
       {background === "brand" && <HeroBackdrop />}
-      <div className={`relative mx-auto grid w-full items-start gap-8 lg:gap-10 ${width === "full" ? FULL_BLEED : "max-w-6xl px-4 sm:px-6 lg:px-8"} ${GRID[layout]}`}>{children}</div>
+      <div className={`relative mx-auto grid w-full items-start gap-8 lg:gap-10 ${edge ? FULL_BLEED : width === "full" ? "px-4 sm:px-6 lg:px-10" : "max-w-6xl px-4 sm:px-6 lg:px-8"} ${GRID[layout]}`}>{children}</div>
     </div>
   );
 }
