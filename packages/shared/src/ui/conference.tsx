@@ -45,7 +45,7 @@ export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, f
       {/* keeps the text side dark enough for white type whatever the aurora drifts behind it */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-l from-[#050f29]/90 via-[#050f29]/55 to-[#050f29]/10" />
       <div aria-hidden className="absolute -bottom-40 start-1/3 -z-10 size-[30rem] rounded-full bg-gold-bright/10 blur-3xl" />
-      <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-10 pb-28 sm:px-6 sm:pb-32 lg:min-h-[36rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16 lg:px-8 lg:pt-16 lg:pb-36">
+      <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-10 pb-28 sm:px-6 sm:pb-32 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:px-8 lg:pt-14 lg:pb-32">
         <div className="enter flex min-w-0 flex-col gap-7">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <Link href={`/${slug}/events`} className="inline-flex items-center gap-1.5 text-white/65 transition-colors hover:text-white">
@@ -94,9 +94,9 @@ export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, f
               <div aria-hidden className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-[#2f6bff]/35 via-[#7b5cff]/25 to-gold-bright/25 blur-3xl" />
               <div className="relative rounded-[2.25rem] bg-white/[0.06] p-2.5 ring-1 ring-white/15 backdrop-blur">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image} alt="" className="aspect-[4/3] w-full rounded-[1.75rem] object-cover" />
+                <img src={image} alt="" className="aspect-[5/4] w-full rounded-[1.75rem] object-cover" />
               </div>
-              <DateTicket e={e} className="absolute -bottom-8 start-6 w-44 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)] sm:-start-6" light />
+              <DateTicket e={e} className="absolute -bottom-10 end-4 w-40 -rotate-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.65)] sm:-end-8" light />
             </>
           ) : (
             <DateTicket e={e} className="mx-auto w-full max-w-xs" />
@@ -318,7 +318,7 @@ export function Shell({ title, children, className = "" }: { title?: string; chi
   const named = !!(look.title?.trim() || title);
   const frame = look.variant === "plain" ? "text-inherit!" : "rounded-[2rem] bg-card p-6 ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_30px_60px_-48px_rgb(15_23_42/0.45)] sm:p-9";
   return (
-    <section aria-labelledby={named ? headingId : undefined} className={`${frame} ${className}`}>
+    <section aria-labelledby={named ? headingId : undefined} className={`@container ${frame} ${className}`}>
       <Heading look={look} fallback={title} headingId={headingId} />
       {children}
     </section>
@@ -402,15 +402,15 @@ export function KeyDates({ s }: { s: DatesPageSection }) {
   const next = s.rows.findIndex((r) => r.date >= today);
   return (
     <Shell title={s.title?.trim() || "تاریخ‌های مهم"}>
-      <ol className="relative flex flex-col gap-3">
+      <ol className="relative flex flex-col gap-3 @3xl:grid @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-4 @3xl:before:absolute @3xl:before:inset-x-8 @3xl:before:top-[2.35rem] @3xl:before:h-0.5 @3xl:before:rounded-full @3xl:before:bg-border">
         {s.rows.map((r, i) => {
           const past = r.date < today;
           const isNext = i === next;
           const left = isNext ? daysUntil(r.date, today) : 0;
           const d = new Date(`${r.date}T12:00:00Z`);
           return (
-            <li key={i} className={`flex items-center gap-4 rounded-2xl p-2.5 pe-4 ${isNext ? "bg-primary/[0.06] ring-1 ring-primary/20" : ""}`}>
-              <span aria-hidden className={`flex w-16 shrink-0 flex-col items-center rounded-xl py-2 leading-none ${isNext ? "bg-primary text-on-primary shadow-[0_10px_24px_-12px] shadow-primary" : past ? "bg-muted text-muted-foreground" : "bg-muted/70 text-foreground"}`}>
+            <li key={i} className={`relative flex items-center gap-4 rounded-2xl p-2.5 pe-4 @3xl:flex-col @3xl:items-start @3xl:gap-3 @3xl:p-3 ${isNext ? "bg-primary/[0.06] ring-1 ring-primary/20" : ""}`}>
+              <span aria-hidden className={`flex w-16 shrink-0 flex-col items-center rounded-xl py-2 leading-none ${isNext ? "bg-primary text-on-primary shadow-[0_10px_24px_-12px] shadow-primary" : past ? "bg-muted text-muted-foreground ring-4 ring-card" : "bg-muted text-foreground ring-4 ring-card"}`}>
                 <span className="tabular text-2xl font-black">{jalali(d, { day: "numeric" })}</span>
                 <span className="mt-1 text-[0.72rem] font-semibold">{jalali(d, { month: "long" })}</span>
               </span>
@@ -444,7 +444,7 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
   if (!s.items.length) return null;
   return (
     <Shell title={s.title?.trim() || "سخنرانان"}>
-      <ul className={`flex flex-wrap gap-x-5 gap-y-8 [&>li]:w-[calc(50%-0.625rem)] sm:[&>li]:w-48 ${center ? "justify-center" : ""}`}>
+      <ul className={`flex flex-wrap gap-x-5 gap-y-8 [&>li]:w-[calc(50%-0.625rem)] @xl:[&>li]:w-[calc(33.333%-0.84rem)] @4xl:[&>li]:w-[calc(25%-0.94rem)] ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const initials = p.name
             .replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "")
@@ -469,7 +469,7 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
                   </span>
                 )}
               </span>
-              <span className="mt-4 block text-[1.02rem] leading-7 font-bold">{p.name}</span>
+              <span className="mt-4 block text-[1.05rem] leading-7 font-bold @4xl:text-lg">{p.name}</span>
               {p.role && <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">{p.role}</span>}
             </>
           );
@@ -496,7 +496,7 @@ export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: s
   if (!s.items.length) return null;
   return (
     <Shell title={s.title?.trim() || "حامیان و نمایه‌ها"}>
-      <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] sm:[&>li]:w-48 ${center ? "justify-center" : ""}`}>
+      <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] @xl:[&>li]:w-52 @4xl:[&>li]:w-60 ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const body = p.fileId ? (
             // logos sit on white so they keep their colours in dark mode too
@@ -511,7 +511,7 @@ export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: s
           ) : (
             <span className="text-center text-sm leading-6 font-bold text-slate-700">{p.name}</span>
           );
-          const box = "group flex h-28 items-center justify-center rounded-2xl bg-white p-5 ring-1 ring-slate-900/[0.07] transition duration-300";
+          const box = "group flex h-28 items-center justify-center rounded-2xl bg-white p-5 @4xl:h-32 @4xl:p-7 ring-1 ring-slate-900/[0.07] transition duration-300";
           return (
             <li key={i}>
               {p.link ? (
@@ -593,12 +593,12 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
   );
   return (
     <Shell title={s.title?.trim() || "اطلاعیه‌ها"}>
-      <article className="grid gap-6 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-center">
-        {first!.fileId && poster(first!.fileId, first!.title, "aspect-[4/3] w-full sm:aspect-square")}
-        <div className={`min-w-0 ${first!.fileId ? "" : "sm:col-span-2"}`}>
+      <article className="grid gap-6 @lg:grid-cols-[12rem_minmax(0,1fr)] @lg:items-center @3xl:grid-cols-[20rem_minmax(0,1fr)] @3xl:gap-10">
+        {first!.fileId && poster(first!.fileId, first!.title, "aspect-[4/3] w-full @lg:aspect-square @3xl:aspect-[4/3]")}
+        <div className={`min-w-0 ${first!.fileId ? "" : "@lg:col-span-2"}`}>
           {meta(first!.date)}
-          <h3 className="mt-2 text-xl leading-9 font-black text-balance">{first!.title}</h3>
-          {first!.body && <p className="mt-2 leading-8 whitespace-pre-line text-muted-foreground">{first!.body}</p>}
+          <h3 className="mt-2 text-xl leading-9 font-black text-balance @3xl:text-3xl @3xl:leading-[1.45]">{first!.title}</h3>
+          {first!.body && <p className="mt-3 max-w-xl leading-8 whitespace-pre-line text-muted-foreground @3xl:text-[1.05rem]">{first!.body}</p>}
         </div>
       </article>
       {rest.length > 0 && (
