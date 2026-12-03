@@ -751,37 +751,6 @@ export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection
 export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug: string; eventId: string }) {
   const [weekAgo] = useState(() => tehranDay(new Date(Date.now() - 7 * 86_400_000)));
   if (!s.items.length) return null;
-  if (s.style === "feed")
-    return (
-      <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"} eyebrow="اخبار همایش">
-        <ol className="flex flex-col gap-10">
-          {s.items.map((a, i) => (
-            <li key={i}>
-              <article className="flex flex-col gap-4">
-                <div>
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <time dateTime={a.date} className="tabular">
-                      {fmtDate(`${a.date}T12:00:00Z`)}
-                    </time>
-                    {a.date >= weekAgo && <Badge tone="info">تازه</Badge>}
-                  </p>
-                  <h3 className="mt-2 text-xl leading-9 font-black text-balance @2xl:text-2xl @2xl:leading-[1.5]">{a.title}</h3>
-                  {a.body && <p className="mt-2 leading-8 whitespace-pre-line text-muted-foreground">{a.body}</p>}
-                </div>
-                {a.fileId && (
-                  <a href={fileUrl(slug, eventId, a.fileId)} target="_blank" rel="noopener" className="block overflow-hidden rounded-[1.5rem] ring-1 ring-border/60" aria-label={`پوستر «${a.title}» در اندازه‌ی کامل`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={fileUrl(slug, eventId, a.fileId)} alt="" loading="lazy" className="mx-auto block h-auto max-h-[42rem] w-auto max-w-full" />
-                  </a>
-                )}
-              </article>
-              {i < s.items.length - 1 && <hr className="mt-10 border-border/70" />}
-            </li>
-          ))}
-        </ol>
-      </Shell>
-    );
-  const [first, ...rest] = s.items;
   const tile = (date: string, big = false) => {
     const d = new Date(`${date}T12:00:00Z`);
     return (
@@ -801,6 +770,36 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
         تازه
       </span>
     );
+  if (s.style === "feed")
+    return (
+      <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"} eyebrow="اخبار همایش">
+        <ol className="flex flex-col gap-4">
+          {s.items.map((a, i) => (
+            <li key={i}>
+              <article className="flex flex-col gap-4 rounded-[1.5rem] bg-muted/40 p-4 ring-1 ring-border/60 transition-colors hover:bg-muted/60 @lg:p-5 @2xl:p-6">
+                <div className="flex items-start gap-4">
+                  {tile(a.date)}
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <h3 className="flex flex-wrap items-center gap-2 text-lg leading-8 font-black text-balance @2xl:text-xl @2xl:leading-9">
+                      {a.title}
+                      {fresh(a.date)}
+                    </h3>
+                    {a.body && <p className="mt-1.5 leading-8 whitespace-pre-line text-muted-foreground">{a.body}</p>}
+                  </div>
+                </div>
+                {a.fileId && (
+                  <a href={fileUrl(slug, eventId, a.fileId)} target="_blank" rel="noopener" className="block overflow-hidden rounded-[1.25rem] bg-card ring-1 ring-border/60" aria-label={`پوستر «${a.title}» در اندازه‌ی کامل`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fileUrl(slug, eventId, a.fileId)} alt="" loading="lazy" className="mx-auto block h-auto max-h-[42rem] w-auto max-w-full" />
+                  </a>
+                )}
+              </article>
+            </li>
+          ))}
+        </ol>
+      </Shell>
+    );
+  const [first, ...rest] = s.items;
   const posterHref = (fileId: string) => fileUrl(slug, eventId, fileId);
   return (
     <Shell title={s.title?.trim() || "اطلاعیه‌ها"} eyebrow="اخبار همایش">
