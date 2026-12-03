@@ -13,7 +13,7 @@ import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
 import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
-import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@/components/event/conference";
+import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@uni/shared/ui/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */

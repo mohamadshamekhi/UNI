@@ -1,5 +1,6 @@
 import { Check, Landmark, Lock, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
+export { HeroBackdrop, HeroCurve } from "@uni/shared/ui/hero-band";
 
 /** Gold kicker line above section titles. */
 export function Eyebrow({ children }: { children: ReactNode }) {
@@ -8,27 +9,6 @@ export function Eyebrow({ children }: { children: ReactNode }) {
       <span aria-hidden className="h-px w-6 bg-gold" />
       {children}
     </p>
-  );
-}
-
-/** Aurora lights + grid for the deep-navy hero band. */
-export function HeroBackdrop() {
-  return (
-    <div aria-hidden className="absolute inset-0 -z-10">
-      <span className="aurora aurora-1 top-[-10%] end-[-5%] size-[38rem]" />
-      <span className="aurora aurora-2 bottom-[-20%] start-[10%] size-[32rem]" />
-      <span className="aurora aurora-3 top-[20%] start-[-8%] size-[22rem]" />
-      <div className="grid-lines absolute inset-0" />
-    </div>
-  );
-}
-
-/** Soft curve from the hero band into the page background. */
-export function HeroCurve() {
-  return (
-    <svg aria-hidden viewBox="0 0 1440 80" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-14 w-full text-background sm:h-20">
-      <path d="M0 80V40C240 0 480 0 720 20S1200 60 1440 20V80Z" fill="currentColor" />
-    </svg>
   );
 }
 

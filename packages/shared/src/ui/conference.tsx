@@ -7,8 +7,7 @@ import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@un
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
-import { HERO_PILL } from "@/components/site/hero-pill";
-import { HeroBackdrop, HeroCurve } from "@/components/site/sections";
+import { HERO_PILL, HeroBackdrop, HeroCurve } from "./hero-band";
 
 /**
  * Conference page building blocks. They speak the site's own visual language (navy hero band with
@@ -33,12 +32,12 @@ function useNow() {
 
 // ─── hero ──────────────────────────────────────────────────────────────────
 
-export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, first = true }: { e: EventDetail; slug: string; image: string | null; title?: string; subtitle?: string; countdown?: boolean; cta: ReactNode; first?: boolean }) {
+export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, first = true, bleed = true }: { e: EventDetail; slug: string; image: string | null; title?: string; subtitle?: string; countdown?: boolean; cta: ReactNode; first?: boolean; /** false: inside a box (the panel preview) */ bleed?: boolean }) {
   const st = EVENT_STATUS[e.status];
   return (
     // full-bleed band under the site header (negative margins: direction-free and sticky-safe); the
     // site layout clips the scrollbar-width overflow
-    <section aria-labelledby="event-title" className={`hero-band relative isolate mx-[calc(50%-50vw)] overflow-hidden text-white ${first ? "-mt-12" : ""}`}>
+    <section aria-labelledby="event-title" className={`hero-band relative isolate overflow-hidden text-white ${bleed ? "mx-[calc(50%-50vw)]" : "rounded-2xl"} ${first && bleed ? "-mt-12" : ""}`}>
       <HeroBackdrop />
       {/* keeps the text side dark enough for white type whatever the aurora drifts behind it */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-l from-[#06122e]/85 via-[#06122e]/45 to-transparent" />

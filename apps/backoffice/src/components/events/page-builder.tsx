@@ -1,6 +1,7 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { SectionPreview } from "./page-preview";
 import { ArrowDown, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
@@ -9,7 +10,7 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
@@ -34,6 +35,8 @@ const BACKGROUNDS: { key: RowBackground; label: string }[] = [
   { key: "brand", label: "زمینه‌ی رنگی (رنگ دانشگاه)" },
 ];
 const BG_PREVIEW: Record<RowBackground, string> = { none: "bg-muted/30", soft: "bg-muted/70", brand: "bg-primary/15" };
+/** the row's background as the site draws it, behind each section's preview */
+const BAND: Record<RowBackground, string> = { none: "bg-background", soft: "bg-muted/50", brand: "hero-band text-white [&_section]:text-foreground" };
 /** column names as seen on the page (right to left) */
 const colName = (n: number, c: number) => (n === 1 ? "" : n === 2 ? ["ستون راست", "ستون چپ"][c]! : ["ستون راست", "ستون وسط", "ستون چپ"][c]!);
 const fa = (n: number) => n.toLocaleString("fa-IR");
@@ -129,6 +132,8 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const paletteId = useId();
+  // the event as the site sees it, for the hero, details and description previews
+  const detail = useQuery({ queryKey: ["event-public", slug, eventId], queryFn: () => api<EventDetail>(`/v1/events/${eventId}`, { tenant: slug }), retry: false });
   const [dirty, setDirty] = useState(false);
 
   const headerId = sections.find((s) => s.type === "header")?.id;
@@ -256,7 +261,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
         place(drag, { row: ri, col: ci }, s.id);
         setDrag(null);
       }}
-      className={`rounded-xl border bg-card transition-shadow ${drag === s.id ? "border-primary opacity-50" : "border-border"} ${s.hidden ? "opacity-60" : ""}`}
+      className={`overflow-hidden rounded-xl border bg-card text-foreground transition-shadow ${drag === s.id ? "border-primary opacity-50" : "border-border"} ${s.hidden ? "opacity-60" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-1.5 px-2 py-2">
         {s.type !== "header" && <GripVertical aria-hidden className="size-4 shrink-0 cursor-grab text-muted-foreground" />}
@@ -296,6 +301,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             </IconButton>
           </>
         )}
+      </div>
+      {/* what the site shows for this section, live from the draft */}
+      <div inert className={`pointer-events-none rounded-b-xl border-t border-border/70 p-3 select-none ${BAND[rows[ri]!.background ?? "none"]}`}>
+        <SectionPreview s={s} e={detail.data} slug={slug} eventId={eventId} files={files} />
       </div>
       {open === s.id && <Editor s={s} slug={slug} eventId={eventId} dates={dates} files={files} onChange={(p) => patch(s.id, p)} />}
     </li>
