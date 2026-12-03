@@ -96,7 +96,7 @@ export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, f
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={image} alt="" className="aspect-[5/4] w-full rounded-[1.75rem] object-cover" />
               </div>
-              <DateTicket e={e} className="absolute -bottom-10 end-4 w-40 -rotate-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.65)] sm:-end-8" light />
+              <DateTicket e={e} className="absolute -end-3 bottom-6 w-36 -rotate-3 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.65)] sm:-end-8 lg:w-40" light />
             </>
           ) : (
             <DateTicket e={e} className="mx-auto w-full max-w-xs" />
@@ -223,14 +223,15 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
   }, [items]);
   if (items.length < 3) return null;
   return (
-    <nav aria-label="بخش‌های این صفحه" className="sticky top-16 z-30 -mt-8 mx-[calc(50%-50vw)] border-b border-border/70 bg-background/80 backdrop-blur-xl">
-      <ul className="mx-auto flex w-full max-w-6xl gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 lg:px-8">
+    // a floating glass pill: it rides on the hero's curve, then stays just under the site header
+    <nav aria-label="بخش‌های این صفحه" className="pointer-events-none sticky top-[4.75rem] z-30 -mt-12 mb-2 flex justify-center px-4">
+      <ul className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-card/85 p-1.5 shadow-[0_18px_40px_-20px_rgb(15_23_42/0.45)] ring-1 ring-border/70 backdrop-blur-xl [scrollbar-width:none]">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">
             <a
               href={`#${i.id}`}
               aria-current={active === i.id ? "true" : undefined}
-              className="relative inline-flex h-14 items-center text-sm text-muted-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:rounded-full after:bg-primary after:transition-transform hover:text-foreground aria-[current=true]:font-bold aria-[current=true]:text-foreground aria-[current=true]:after:scale-x-100"
+              className="inline-flex h-10 items-center rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary aria-[current=true]:bg-gradient-to-l aria-[current=true]:from-primary aria-[current=true]:to-[#5b4bdb] aria-[current=true]:font-bold aria-[current=true]:text-white aria-[current=true]:shadow-[0_8px_18px_-8px] aria-[current=true]:shadow-primary"
             >
               {i.label}
             </a>
