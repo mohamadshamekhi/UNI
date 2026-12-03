@@ -835,6 +835,8 @@ export interface PageRow {
   id: string;
   layout: RowLayout;
   background?: RowBackground;
+  /** contained: inside the page width; full: edge to edge */
+  width?: 'contained' | 'full';
   columns: string[][];
 }
 export interface EventPage {

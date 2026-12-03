@@ -213,12 +213,12 @@ const BG: Record<RowBackground, string> = {
 };
 
 /** One organiser row: a full-width band with its columns laid out inside the page width. */
-export function Band({ layout, background = "none", children }: { layout: RowLayout; background?: RowBackground; children: ReactNode }) {
+export function Band({ layout, background = "none", width = "contained", children }: { layout: RowLayout; background?: RowBackground; width?: "contained" | "full"; children: ReactNode }) {
   const tinted = background !== "none";
   return (
     <div className={`relative isolate mx-[calc(50%-50vw)] ${BG[background]} ${tinted ? "my-6 py-12" : "py-5"}`}>
       {background === "brand" && <HeroBackdrop />}
-      <div className={`relative mx-auto grid w-full max-w-6xl items-start gap-8 px-4 ${GRID[layout]}`}>{children}</div>
+      <div className={`relative mx-auto grid w-full items-start gap-8 ${width === "full" ? "px-4 sm:px-8 lg:px-12" : "max-w-6xl px-4"} ${GRID[layout]}`}>{children}</div>
     </div>
   );
 }

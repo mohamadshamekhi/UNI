@@ -154,6 +154,7 @@ const rowSchema = z
     id: z.string().min(1).max(40),
     layout: z.enum(ROW_LAYOUTS),
     background: z.enum(ROW_BACKGROUNDS).optional(),
+    width: z.enum(['contained', 'full']).optional(),
     columns: z.array(z.array(z.string().min(1).max(40)).max(40)).max(3),
   })
   .strict();

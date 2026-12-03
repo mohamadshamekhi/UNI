@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CalendarPlus, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
@@ -57,16 +57,16 @@ const LABEL: Record<EventPageSection["type"], string> = {
 
 /** Sections organisers can add; the event's own blocks are always there already. */
 type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta";
-const ADDABLE: { type: AddableType; label: string }[] = [
-  { type: "banner", label: "بنر (تصویر عریض با زیرعنوان)" },
-  { type: "dates", label: "تاریخ‌های مهم (جدول تاریخ‌ها)" },
-  { type: "people", label: "سخنرانان / دبیران (عکس، نام، سمت)" },
-  { type: "sponsors", label: "حامیان و نمایه‌ها (ردیف لوگوها)" },
-  { type: "downloads", label: "فایل‌ها برای دانلود (قالب مقاله، پوستر…)" },
-  { type: "announcements", label: "اطلاعیه‌ها (خبر، تمدید مهلت، پوستر)" },
-  { type: "text", label: "متن آزاد (محورها، متن فراخوان…)" },
-  { type: "stats", label: "آمار (۱۲۰ مقاله، ۴۰ سخنران…)" },
-  { type: "cta", label: "دعوت به اقدام (عنوان، یک خط و یک دکمه)" },
+const ADDABLE: { type: AddableType; label: string; hint: string; icon: LucideIcon }[] = [
+  { type: "banner", label: "بنر", hint: "تصویر عریض با زیرعنوان", icon: ImageIcon },
+  { type: "stats", label: "آمار", hint: "۱۲۰ مقاله، ۴۰ سخنران…", icon: BarChart3 },
+  { type: "dates", label: "تاریخ‌های مهم", hint: "جدول زمانی مهلت‌ها", icon: CalendarClock },
+  { type: "people", label: "سخنرانان", hint: "عکس، نام و سمت", icon: Users },
+  { type: "text", label: "متن آزاد", hint: "محورها، متن فراخوان…", icon: Type },
+  { type: "announcements", label: "اطلاعیه‌ها", hint: "خبر، تمدید مهلت، پوستر", icon: Megaphone },
+  { type: "downloads", label: "فایل‌ها", hint: "قالب مقاله، پوستر…", icon: Download },
+  { type: "sponsors", label: "حامیان", hint: "ردیف لوگوها", icon: Handshake },
+  { type: "cta", label: "دعوت به اقدام", hint: "عنوان، یک خط و یک دکمه", icon: MousePointerClick },
 ];
 
 const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"];
@@ -92,6 +92,31 @@ const defaultRows = (sections: EventPageSection[]): PageRow[] => {
   ];
 };
 
+/** a fresh section of a kind, with a sensible start */
+const newSection = (type: AddableType): EventPageSection => {
+  const id = newId();
+  switch (type) {
+    case "dates":
+      return { id, type, title: "تاریخ‌های مهم", rows: [] };
+    case "people":
+      return { id, type, title: "سخنرانان", items: [] };
+    case "sponsors":
+      return { id, type, title: "حامیان و نمایه‌ها", items: [] };
+    case "downloads":
+      return { id, type, title: "فایل‌ها", items: [] };
+    case "announcements":
+      return { id, type, title: "اطلاعیه‌ها", items: [] };
+    case "text":
+      return { id, type, title: "", html: "" };
+    case "stats":
+      return { id, type, title: "در یک نگاه", items: [{ value: "", label: "" }] };
+    case "cta":
+      return { id, type, title: "", target: "register", align: "center" };
+    default:
+      return { id, type: "banner", fileId: null, size: "tall" };
+  }
+};
+
 /** where a section can go: a column of a row, or a new row at the end */
 type Spot = { row: number; col: number } | "new";
 
@@ -101,12 +126,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const [sections, setSections] = useState<EventPageSection[]>(page.sections);
   const [rows, setRows] = useState<PageRow[]>(() => page.rows ?? defaultRows(page.sections));
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ type: AddableType; spot: string }>({ type: "banner", spot: "new" });
   const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const paletteId = useId();
   const [dirty, setDirty] = useState(false);
-  const addTypeId = useId();
-  const addSpotId = useId();
 
   const headerId = sections.find((s) => s.type === "header")?.id;
   const isHero = (r: PageRow) => !!headerId && r.columns.some((c) => c.includes(headerId));
@@ -119,8 +142,15 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   };
   const patch = (id: string, p: Partial<EventPageSection>) => commit(sections.map((s) => (s.id === id ? ({ ...s, ...p } as EventPageSection) : s)), rows);
 
-  /** put a section into a spot, before `before` (or at the end of the column) */
+  /** put a section into a spot, before `before` (or at the end of the column); `new:<type>` is a fresh one from the palette */
   const place = (id: string, spot: Spot, before?: string | null) => {
+    let list = sections;
+    if (id.startsWith("new:")) {
+      const s = newSection(id.slice(4) as AddableType);
+      list = [...sections, s];
+      id = s.id;
+      setOpen(s.id);
+    }
     let next = without(rows, id);
     if (spot === "new") next = [...next, { id: newId("r"), layout: "1", columns: [[id]] }];
     else
@@ -135,7 +165,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
           }),
         };
       });
-    commit(sections, next);
+    commit(list, next);
   };
   const shift = (ri: number, ci: number, i: number, dir: -1 | 1) => {
     const col = [...rows[ri]!.columns[ci]!];
@@ -162,35 +192,6 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const addRow = () => commit(sections, [...rows, { id: newId("r"), layout: "1-1", columns: [[], []] }]);
   const removeRow = (ri: number) => commit(sections, rows.filter((_, x) => x !== ri));
   const remove = (id: string) => commit(sections.filter((s) => s.id !== id), without(rows, id));
-
-  const add = () => {
-    const id = newId();
-    const s: EventPageSection =
-      adding.type === "dates"
-        ? { id, type: "dates", title: "تاریخ‌های مهم", rows: [] }
-        : adding.type === "people"
-          ? { id, type: "people", title: "سخنرانان", items: [] }
-          : adding.type === "sponsors"
-            ? { id, type: "sponsors", title: "حامیان و نمایه‌ها", items: [] }
-            : adding.type === "downloads"
-              ? { id, type: "downloads", title: "فایل‌ها", items: [] }
-              : adding.type === "announcements"
-                ? { id, type: "announcements", title: "اطلاعیه‌ها", items: [] }
-                : adding.type === "text"
-                  ? { id, type: "text", title: "", html: "" }
-                  : adding.type === "stats"
-                  ? { id, type: "stats", title: "در یک نگاه", items: [{ value: "", label: "" }] }
-                  : adding.type === "cta"
-                  ? { id, type: "cta", title: "", target: "register", align: "center" }
-                  : { id, type: "banner", fileId: null, size: "tall" };
-    const [row, col] = adding.spot.split(":").map(Number);
-    const target = adding.spot === "new" || !rows[row!] ? null : { row: row!, col: col! };
-    commit(
-      [...sections, s],
-      target ? rows.map((r, ri) => (ri === target.row ? { ...r, columns: r.columns.map((c, ci) => (ci === target.col ? [...c, id] : c)) } : r)) : [...rows, { id: newId("r"), layout: "1", columns: [[id]] }],
-    );
-    setOpen(id);
-  };
 
   /** every column a section can be moved to, named as on the page */
   const spots = rows.flatMap((r, ri) => (isHero(r) ? [] : r.columns.map((_, ci) => ({ value: `${ri}:${ci}`, label: `ردیف ${fa(ri + 1)}${r.columns.length > 1 ? ` · ${colName(r.columns.length, ci)}` : ""}` }))));
@@ -259,7 +260,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     >
       <div className="flex flex-wrap items-center gap-1.5 px-2 py-2">
         {s.type !== "header" && <GripVertical aria-hidden className="size-4 shrink-0 cursor-grab text-muted-foreground" />}
-        <span className="min-w-0 flex-1 text-sm font-semibold">
+        <span className="min-w-0 flex-1 basis-48 text-sm font-semibold">
           {LABEL[s.type]}
           {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
           <Summary s={s} />
@@ -313,6 +314,8 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="flex min-w-0 flex-col gap-4">
         <ol className="flex flex-col gap-4" data-guide="event-page-rows">
           {rows.map((r, ri) => {
             const hero = isHero(r);
@@ -345,6 +348,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                           </button>
                         ))}
                       </div>
+                      <Select aria-label={`عرض ردیف ${fa(ri + 1)}`} className="h-8 w-auto max-w-40 text-xs" value={r.width ?? "contained"} onChange={(e) => setRow(ri, { width: e.target.value as "contained" | "full" })}>
+                        <option value="contained">داخل کادر صفحه</option>
+                        <option value="full">تمام‌عرض (لبه تا لبه)</option>
+                      </Select>
                       <Select aria-label={`زمینه‌ی ردیف ${fa(ri + 1)}`} className="h-8 w-auto max-w-48 text-xs" value={r.background ?? "none"} onChange={(e) => setRow(ri, { background: e.target.value as RowBackground })}>
                         {BACKGROUNDS.map((b) => (
                           <option key={b.key} value={b.key}>
@@ -397,41 +404,60 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             );
           })}
         </ol>
+        {/* dropping here starts a new row at the end of the page */}
+        <div
+          onDragOver={(e) => {
+            if (drag) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            if (!drag) return;
+            e.preventDefault();
+            place(drag, "new");
+            setDrag(null);
+          }}
+          className={`grid place-items-center rounded-2xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${drag ? "border-primary/60 bg-primary/5 text-primary" : "border-border text-muted-foreground"}`}
+        >
+          {drag ? "برای ساختن ردیف تازه اینجا رها کنید" : "اجزا را از جعبه‌ی «اجزای صفحه» به هر ستون یا اینجا بکشید"}
+        </div>
         <Button variant="secondary" className="self-start" onClick={addRow}>
           <Rows3 aria-hidden className="size-4" />
-          ردیف تازه
+          ردیف خالی تازه
         </Button>
+        </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-dashed border-border p-4" data-guide="event-page-add">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={addTypeId} className="text-sm font-medium">
-              بخش تازه
-            </label>
-            <Select id={addTypeId} value={adding.type} onChange={(e) => setAdding({ ...adding, type: e.target.value as AddableType })}>
-              {ADDABLE.map((a) => (
-                <option key={a.type} value={a.type}>
-                  {a.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={addSpotId} className="text-sm font-medium">
-              کجای صفحه
-            </label>
-            <Select id={addSpotId} value={adding.spot} onChange={(e) => setAdding({ ...adding, spot: e.target.value })}>
-              <option value="new">ردیف تازه در انتها</option>
-              {spots.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Button variant="secondary" onClick={add}>
-            <Plus aria-hidden className="size-4" />
-            افزودن
-          </Button>
+        <aside aria-labelledby={paletteId} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 xl:sticky xl:top-20" data-guide="event-page-add">
+          <h3 id={paletteId} className="px-1 text-sm font-bold">
+            اجزای صفحه
+          </h3>
+          <p className="px-1 text-xs leading-6 text-muted-foreground">هر جزء را بکشید و در ستون دلخواه رها کنید، یا رویش بزنید تا در ردیفی تازه پایین صفحه اضافه شود.</p>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-1">
+            {ADDABLE.map((a) => (
+              <li key={a.type}>
+                <button
+                  type="button"
+                  draggable={!disabled}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", `new:${a.type}`);
+                    e.dataTransfer.effectAllowed = "copy";
+                    setDrag(`new:${a.type}`);
+                  }}
+                  onDragEnd={() => setDrag(null)}
+                  onClick={() => place(`new:${a.type}`, "new")}
+                  aria-label={`افزودن «${a.label}» در ردیفی تازه`}
+                  className="flex w-full cursor-grab items-center gap-2.5 rounded-xl border border-border bg-background p-2 text-start transition-colors hover:border-primary/50 hover:bg-primary/5 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <a.icon className="size-4" />
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-sm font-semibold">{a.label}</span>
+                    <span className="truncate text-xs text-muted-foreground">{a.hint}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

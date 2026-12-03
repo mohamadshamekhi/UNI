@@ -279,7 +279,7 @@ export default function EventPage() {
                 );
               }
               return (
-                <Band key={r.id} layout={r.layout} background={r.background}>
+                <Band key={r.id} layout={r.layout} background={r.background} width={r.width}>
                   {r.columns.map((col, c) => (
                     <div key={c} className={`flex min-w-0 flex-col gap-8 ${narrow(r.layout, c) ? "lg:sticky lg:top-32 lg:self-start" : ""}`}>
                       {col.map((sec) => (
