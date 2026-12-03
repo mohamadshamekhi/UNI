@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FULL_BLEED } from "@uni/shared/ui/conference";
 import { SectionPreview } from "./page-preview";
 import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, RotateCcw, Save, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -421,7 +422,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                         ردیف {fa(ri + 1)}
                         <span className="font-normal text-muted-foreground">· {hero ? "سربرگ" : l.label}</span>
                       </button>
-                      <div className={`grid items-start gap-6 ${hero ? "p-3" : "px-5 py-9"} ${l.grid}`}>
+                      <div className={`grid items-start gap-6 ${hero ? "p-0 [&>div>div>section]:rounded-none" : row.width === "full" ? `py-9 ${FULL_BLEED}` : "px-5 py-9"} ${l.grid}`}>
                         {row.columns.map((col, ci) => {
                           const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
                           return (

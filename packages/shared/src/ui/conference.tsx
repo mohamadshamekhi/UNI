@@ -261,12 +261,15 @@ const BG: Record<RowBackground, string> = {
   brand: "hero-band py-14 text-white sm:py-20 [&_section]:text-foreground",
 };
 
+/** edge to edge: no side padding, and banners lose their rounded corners */
+export const FULL_BLEED = "[&_[data-banner]]:rounded-none";
+
 /** One organiser row: a full-width band with its columns laid out inside the page width. */
 export function Band({ layout, background = "none", width = "contained", children }: { layout: RowLayout; background?: RowBackground; width?: "contained" | "full"; children: ReactNode }) {
   return (
     <div className={`relative isolate mx-[calc(50%-50vw)] ${BG[background]}`}>
       {background === "brand" && <HeroBackdrop />}
-      <div className={`relative mx-auto grid w-full items-start gap-8 lg:gap-10 ${width === "full" ? "px-4 sm:px-8 lg:px-12" : "max-w-6xl px-4 sm:px-6 lg:px-8"} ${GRID[layout]}`}>{children}</div>
+      <div className={`relative mx-auto grid w-full items-start gap-8 lg:gap-10 ${width === "full" ? FULL_BLEED : "max-w-6xl px-4 sm:px-6 lg:px-8"} ${GRID[layout]}`}>{children}</div>
     </div>
   );
 }
@@ -424,7 +427,7 @@ export function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: strin
     );
   }
   const strip = (
-    <section className={`hero-band relative isolate overflow-hidden rounded-[2rem] ${s.size === "short" ? "aspect-[4/1] min-h-32" : "aspect-[16/6] min-h-52"}`}>
+    <section data-banner className={`hero-band relative isolate overflow-hidden rounded-[2rem] ${s.size === "short" ? "aspect-[4/1] min-h-32" : "aspect-[16/6] min-h-52"}`}>
       {src && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={s.subtitle ?? ""} className="absolute inset-0 -z-10 size-full object-cover" />
