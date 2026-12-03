@@ -441,45 +441,99 @@ export function Links({ s }: { s: LinksPageSection }) {
   );
 }
 
-/** Key dates as a timeline of date stubs: past ones checked off, the next one highlighted. */
+/**
+ * Key dates as a progress timeline: a rail filled up to today, a node per date (done, next, ahead),
+ * the day set large. Wide columns lay it across; narrow ones run it down the side.
+ */
 export function KeyDates({ s }: { s: DatesPageSection }) {
   const now = useNow();
   if (!s.rows.length) return null;
   const today = tehranDay(new Date(now));
   const next = s.rows.findIndex((r) => r.date >= today);
+  const items = s.rows.map((r, i) => {
+    const d = new Date(`${r.date}T12:00:00Z`);
+    const state: "done" | "next" | "ahead" = r.date < today ? "done" : i === next ? "next" : "ahead";
+    return { ...r, i, state, day: jalali(d, { day: "numeric" }), month: jalali(d, { month: "long" }), left: state === "next" ? daysUntil(r.date, today) : 0 };
+  });
+  const last = items.length - 1;
+  const node = (state: "done" | "next" | "ahead") =>
+    state === "done" ? (
+      <span className="relative grid size-8 place-items-center rounded-full bg-primary text-on-primary shadow-[0_8px_18px_-8px] shadow-primary">
+        <Check className="size-4" strokeWidth={3} />
+      </span>
+    ) : state === "next" ? (
+      <span className="relative grid size-10 place-items-center">
+        <span className="absolute inset-0 rounded-full bg-primary/25 motion-safe:animate-ping" />
+        <span className="relative grid size-10 place-items-center rounded-full bg-card ring-4 ring-primary/30">
+          <span className="size-4 rounded-full bg-gradient-to-br from-primary to-[#7b5cff]" />
+        </span>
+      </span>
+    ) : (
+      <span className="relative size-8 rounded-full border-[3px] border-border bg-card" />
+    );
+  const badges = (r: (typeof items)[number]) => (
+    <>
+      {r.note && <Badge tone="warning">{r.note}</Badge>}
+      {r.state === "done" && <span className="sr-only">(گذشته)</span>}
+    </>
+  );
+  const countdown = (r: (typeof items)[number]) =>
+    r.state === "next" && (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-l from-primary to-[#7b5cff] px-3 py-1 text-xs font-bold text-white shadow-[0_10px_20px_-10px] shadow-primary">
+        <Clock aria-hidden className="size-3.5" />
+        {r.left === 0 ? "امروز" : `${toFaDigits(String(r.left))} روز مانده`}
+      </span>
+    );
   return (
     <Shell title={s.title?.trim() || "تاریخ‌های مهم"}>
-      <ol className="relative flex flex-col gap-3 @3xl:grid @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:gap-4 @3xl:before:absolute @3xl:before:inset-x-8 @3xl:before:top-[2.35rem] @3xl:before:h-0.5 @3xl:before:rounded-full @3xl:before:bg-border">
-        {s.rows.map((r, i) => {
-          const past = r.date < today;
-          const isNext = i === next;
-          const left = isNext ? daysUntil(r.date, today) : 0;
-          const d = new Date(`${r.date}T12:00:00Z`);
+      {/* across: wide columns */}
+      <ol className="hidden auto-cols-fr grid-flow-col @3xl:grid">
+        {items.map((r) => {
+          const filled = r.state === "done";
           return (
-            <li key={i} className={`relative flex items-center gap-4 rounded-2xl p-2.5 pe-4 @3xl:flex-col @3xl:items-start @3xl:gap-3 @3xl:p-3 ${isNext ? "bg-primary/[0.06] ring-1 ring-primary/20" : ""}`}>
-              <span aria-hidden className={`flex w-16 shrink-0 flex-col items-center rounded-xl py-2 leading-none ${isNext ? "bg-primary text-on-primary shadow-[0_10px_24px_-12px] shadow-primary" : past ? "bg-muted text-muted-foreground ring-4 ring-card" : "bg-muted text-foreground ring-4 ring-card"}`}>
-                <span className="tabular text-2xl font-black">{jalali(d, { day: "numeric" })}</span>
-                <span className="mt-1 text-[0.72rem] font-semibold">{jalali(d, { month: "long" })}</span>
-              </span>
-              <div className={`min-w-0 flex-1 ${past ? "text-muted-foreground" : ""}`}>
-                <p className={`leading-7 font-bold ${past ? "line-through decoration-muted-foreground/40" : ""}`}>{r.label}</p>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                  <time dateTime={r.date} className="tabular text-muted-foreground">
-                    {fmtDate(`${r.date}T12:00:00Z`)}
-                  </time>
-                  {r.note && <Badge tone="warning">{r.note}</Badge>}
-                  {isNext && <Badge tone="info">{left === 0 ? "امروز" : `${toFaDigits(String(left))} روز مانده`}</Badge>}
-                  {past && (
-                    <span className="inline-flex items-center gap-1 text-success">
-                      <Check aria-hidden className="size-3.5" strokeWidth={3} />
-                      گذشت
-                    </span>
-                  )}
-                </p>
+            <li key={r.i} className={`relative flex flex-col items-center pb-2 text-center [&>p]:px-3 ${r.state === "next" ? "rounded-[1.75rem] bg-gradient-to-b from-primary/[0.08] via-primary/[0.03] to-transparent" : ""}`}>
+              <time dateTime={r.date} className="flex flex-col items-center pt-5 leading-none">
+                <span className={`tabular text-4xl font-black ${r.state === "next" ? "bg-gradient-to-l from-primary to-[#7b5cff] bg-clip-text text-transparent" : r.state === "done" ? "text-muted-foreground" : ""}`}>{r.day}</span>
+                <span className="mt-2 text-sm font-semibold text-muted-foreground">{r.month}</span>
+              </time>
+              {/* rail: each step draws its share, filled where the timeline has already passed */}
+              <div className="relative my-5 flex h-10 w-full items-center justify-center">
+                {r.i > 0 && <span aria-hidden className={`absolute start-0 end-1/2 h-1 rounded-full ${filled || r.state === "next" ? "bg-primary" : "bg-border"}`} />}
+                {r.i < last && <span aria-hidden className={`absolute start-1/2 end-0 h-1 rounded-full ${filled && items[r.i + 1]!.state !== "ahead" ? "bg-primary" : filled ? "bg-gradient-to-l from-border to-primary" : "bg-border"}`} />}
+                {node(r.state)}
+              </div>
+              <p className={`leading-7 font-bold text-balance ${r.state === "next" ? "text-primary" : r.state === "done" ? "text-muted-foreground" : ""}`}>{r.label}</p>
+              <p className="mt-1 text-xs text-muted-foreground tabular">{fmtDate(`${r.date}T12:00:00Z`)}</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                {countdown(r)}
+                {badges(r)}
               </div>
             </li>
           );
         })}
+      </ol>
+
+      {/* down the side: narrow columns and phones */}
+      <ol className="flex flex-col @3xl:hidden">
+        {items.map((r) => (
+          <li key={r.i} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-4">
+            <div className="relative flex justify-center">
+              {r.i < last && <span aria-hidden className={`absolute top-8 bottom-0 w-1 rounded-full ${r.state === "done" ? "bg-primary" : "bg-border"}`} />}
+              <span className="relative mt-0.5">{node(r.state)}</span>
+            </div>
+            <div className={`min-w-0 pb-7 ${r.state === "next" ? "-me-2 rounded-2xl bg-primary/[0.06] p-3 ring-1 ring-primary/15" : ""} ${r.i === last ? "pb-0" : ""}`}>
+              <time dateTime={r.date} className="flex items-baseline gap-2 leading-none">
+                <span className={`tabular text-2xl font-black ${r.state === "next" ? "text-primary" : r.state === "done" ? "text-muted-foreground" : ""}`}>{r.day}</span>
+                <span className="text-sm font-semibold text-muted-foreground">{r.month}</span>
+              </time>
+              <p className={`mt-2 leading-7 font-bold ${r.state === "done" ? "text-muted-foreground" : ""}`}>{r.label}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {countdown(r)}
+                {badges(r)}
+              </div>
+            </div>
+          </li>
+        ))}
       </ol>
     </Shell>
   );
