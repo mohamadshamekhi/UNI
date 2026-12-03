@@ -43,7 +43,8 @@ const sectionSchema = z.union([
       type: z.literal('banner'),
       fileId: z.string().uuid().nullable(),
       subtitle: z.string().max(300).optional(),
-      size: z.enum(['short', 'tall']).optional(),
+      size: z.enum(['short', 'tall', 'auto']).optional(),
+      link: z.string().url().max(500).optional(),
     })
     .strict(),
   z
@@ -73,6 +74,7 @@ const sectionSchema = z.union([
             .strict(),
         )
         .max(30),
+      style: z.enum(['cards', 'compact']).optional(),
     })
     .strict(),
   z
@@ -120,6 +122,15 @@ const sectionSchema = z.union([
             .strict(),
         )
         .max(30),
+      style: z.enum(['featured', 'feed']).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      type: z.literal('links'),
+      title: z.string().max(120).optional(),
+      items: z.array(z.object({ label: z.string().trim().min(1).max(120), url: z.string().url().max(500) }).strict()).max(20),
     })
     .strict(),
   z.object({ ...common, type: z.literal('text'), title: z.string().max(120).optional(), html: z.string().max(50_000) }).strict(),
@@ -146,9 +157,9 @@ const sectionSchema = z.union([
     .strict()
     .refine((s) => s.target !== 'link' || !!s.link, { message: 'a link button needs its web address', path: ['link'] }),
 ]);
-export const ROW_LAYOUTS = ['1', '1-1', '2-1', '1-2', '1-1-1'] as const;
+export const ROW_LAYOUTS = ['1', '1-1', '2-1', '1-2', '1-1-1', '1-2-1'] as const;
 export const ROW_BACKGROUNDS = ['none', 'soft', 'brand'] as const;
-const COLUMNS: Record<RowLayout, number> = { '1': 1, '1-1': 2, '2-1': 2, '1-2': 2, '1-1-1': 3 };
+const COLUMNS: Record<RowLayout, number> = { '1': 1, '1-1': 2, '2-1': 2, '1-2': 2, '1-1-1': 3, '1-2-1': 3 };
 const rowSchema = z
   .object({
     id: z.string().min(1).max(40),

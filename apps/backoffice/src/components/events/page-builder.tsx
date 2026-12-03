@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SectionPreview } from "./page-preview";
-import { ArrowDown, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
@@ -10,7 +10,7 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, LinksPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
@@ -27,6 +27,7 @@ const LAYOUTS: { key: RowLayout; label: string; cols: number[]; grid: string }[]
   { key: "2-1", label: "پهن و باریک", cols: [2, 1], grid: "@xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" },
   { key: "1-2", label: "باریک و پهن", cols: [1, 2], grid: "@xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" },
   { key: "1-1-1", label: "سه ستون", cols: [1, 1, 1], grid: "@3xl:grid-cols-3" },
+  { key: "1-2-1", label: "ستون اصلی میان دو ستون کناری", cols: [1, 2, 1], grid: "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]" },
 ];
 const layoutOf = (l: RowLayout) => LAYOUTS.find((x) => x.key === l)!;
 const BACKGROUNDS: { key: RowBackground; label: string }[] = [
@@ -55,11 +56,12 @@ const LABEL: Record<EventPageSection["type"], string> = {
   announcements: "اطلاعیه‌ها",
   text: "متن آزاد",
   stats: "آمار (اعداد بزرگ)",
+  links: "پیوندها (منوی کناری)",
   cta: "دعوت به اقدام",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta";
+type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta" | "links";
 const ADDABLE: { type: AddableType; label: string; hint: string; icon: LucideIcon }[] = [
   { type: "banner", label: "بنر", hint: "تصویر عریض با زیرعنوان", icon: ImageIcon },
   { type: "stats", label: "آمار", hint: "۱۲۰ مقاله، ۴۰ سخنران…", icon: BarChart3 },
@@ -70,9 +72,10 @@ const ADDABLE: { type: AddableType; label: string; hint: string; icon: LucideIco
   { type: "downloads", label: "فایل‌ها", hint: "قالب مقاله، پوستر…", icon: Download },
   { type: "sponsors", label: "حامیان", hint: "ردیف لوگوها", icon: Handshake },
   { type: "cta", label: "دعوت به اقدام", hint: "عنوان، یک خط و یک دکمه", icon: MousePointerClick },
+  { type: "links", label: "پیوندها", hint: "منوی کناری، دسترسی سریع", icon: ListIcon },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"];
+const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"];
 type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
@@ -115,6 +118,8 @@ const newSection = (type: AddableType): EventPageSection => {
       return { id, type, title: "در یک نگاه", items: [{ value: "", label: "" }] };
     case "cta":
       return { id, type, title: "", target: "register", align: "center" };
+    case "links":
+      return { id, type, title: "دسترسی سریع", items: [{ label: "", url: "" }] };
     default:
       return { id, type: "banner", fileId: null, size: "tall" };
   }
@@ -212,6 +217,8 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
     if (sections.some((s) => s.type === "stats" && s.items.some((it) => !it.value.trim() || !it.label.trim()))) return toast("هر عدد «آمار» باید مقدار و عنوان داشته باشد.");
     if (sections.some((s) => s.type === "cta" && !s.title.trim())) return toast("برای «دعوت به اقدام» یک عنوان بنویسید.");
+    if (sections.some((s) => s.type === "links" && s.items.some((l) => !l.label.trim() || !/^https?:\/\/\S+$/.test(l.url)))) return toast("هر پیوند باید عنوان و نشانی‌ای داشته باشد که با http:// یا https:// شروع شود.");
+    if (sections.some((s) => s.type === "banner" && s.link && !/^https?:\/\/\S+$/.test(s.link))) return toast("پیوند بنر باید با http:// یا https:// شروع شود.");
     if (sections.some((s) => s.type === "cta" && s.target === "link" && !/^https?:\/\/\S+$/.test(s.link ?? ""))) return toast("نشانی دکمه‌ی «دعوت به اقدام» باید با http:// یا https:// شروع شود.");
     setSaving(true);
     try {
@@ -494,6 +501,7 @@ function Summary({ s }: { s: EventPageSection }) {
     : s.type === "downloads" ? (s.items.length ? `${fa(s.items.length)} فایل` : "بدون فایل")
     : s.type === "sponsors" ? (s.items.length ? `${fa(s.items.length)} حامی` : "بدون حامی")
     : s.type === "stats" ? `${fa(s.items.length)} عدد`
+    : s.type === "links" ? `${fa(s.items.length)} پیوند`
     : s.type === "cta" ? s.title.trim() || <span className="text-warning">بدون عنوان</span>
     : null;
   return note ? <span className="ms-2 text-xs font-normal text-muted-foreground">{note}</span> : null;
@@ -620,6 +628,7 @@ function Content({ s, slug, eventId, dates, files, onChange }: { s: EventPageSec
   if (s.type === "downloads") return <DownloadsEditor s={s} slug={slug} files={files} onChange={onChange} />;
   if (s.type === "sponsors") return <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
   if (s.type === "stats") return <StatsEditor s={s} onChange={onChange} />;
+  if (s.type === "links") return <LinksEditor s={s} onChange={onChange} />;
   if (s.type === "cta") return <CtaEditor s={s} onChange={onChange} />;
   return null;
 }
@@ -678,11 +687,15 @@ function BannerEditor({ s, slug, eventId, onChange }: { s: BannerPageSection; sl
       </Field>
       <Field label="ارتفاع بنر">
         {(p) => (
-          <Select {...p} value={s.size ?? "tall"} onChange={(e) => onChange({ size: e.target.value as "short" | "tall" })}>
-            <option value="tall">بلند</option>
-            <option value="short">کوتاه</option>
+          <Select {...p} value={s.size ?? "tall"} onChange={(e) => onChange({ size: e.target.value as "short" | "tall" | "auto" })}>
+            <option value="tall">نوار بلند</option>
+            <option value="short">نوار کوتاه (سربرگ)</option>
+            <option value="auto">کامل با نسبت خود تصویر (پوستر، بنر کناری)</option>
           </Select>
         )}
+      </Field>
+      <Field label="پیوند" hint="اختیاری؛ با زدن روی بنر باز می‌شود." className="sm:col-span-2">
+        {(p) => <Input {...p} dir="ltr" type="url" placeholder="https://" value={s.link ?? ""} maxLength={500} onChange={(e) => onChange({ link: e.target.value || undefined })} />}
       </Field>
     </div>
   );
@@ -772,6 +785,14 @@ function PeopleEditor({ s, slug, eventId, onChange }: { s: PeoplePageSection; sl
   return (
     <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
       <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="سخنرانان" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      <Field label="نمایش">
+        {(p) => (
+          <Select {...p} value={s.style ?? "cards"} onChange={(e) => onChange({ style: e.target.value as "cards" | "compact" })}>
+            <option value="cards">کارت با عکس بزرگ (سخنرانان)</option>
+            <option value="compact">عکس‌های کوچک گرد در یک ردیف (کمیته، دبیران)</option>
+          </Select>
+        )}
+      </Field>
       {items.length === 0 ? (
         <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز کسی اضافه نشده است.</p>
       ) : (
@@ -1067,6 +1088,14 @@ function AnnouncementsEditor({ s, slug, eventId, onChange }: { s: AnnouncementsP
   return (
     <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
       <Field label="عنوان بخش">{(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="اطلاعیه‌ها" onChange={(e) => onChange({ title: e.target.value })} />}</Field>
+      <Field label="نمایش">
+        {(p) => (
+          <Select {...p} value={s.style ?? "featured"} onChange={(e) => onChange({ style: e.target.value as "featured" | "feed" })}>
+            <option value="featured">اولی برجسته، بقیه فهرست</option>
+            <option value="feed">خبرنامه: هر اطلاعیه با پوستر کامل</option>
+          </Select>
+        )}
+      </Field>
       {/* the newest goes on top, the way visitors read announcements */}
       <Button size="sm" variant="secondary" className="self-start" disabled={items.length >= 30} onClick={() => setItems([{ title: "", date: today, fileId: null }, ...items])}>
         <Plus aria-hidden className="size-4" />
@@ -1218,6 +1247,35 @@ function CtaEditor({ s, onChange }: { s: CtaPageSection; onChange: (p: Partial<C
           {(p) => <Input {...p} dir="ltr" type="url" placeholder="https://" value={s.link ?? ""} maxLength={500} onChange={(e) => onChange({ link: e.target.value || undefined })} />}
         </Field>
       )}
+    </div>
+  );
+}
+
+function LinksEditor({ s, onChange }: { s: LinksPageSection; onChange: (p: Partial<LinksPageSection>) => void }) {
+  const setItem = (i: number, p: Partial<LinksPageSection["items"][number]>) => onChange({ items: s.items.map((it, j) => (j === i ? { ...it, ...p } : it)) });
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش" hint="اختیاری؛ مثلاً «دسترسی سریع».">
+        {(p) => <Input {...p} value={s.title ?? ""} maxLength={120} onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <ol className="flex flex-col gap-2">
+        {s.items.map((it, i) => {
+          const n = fa(i + 1);
+          return (
+            <li key={i} className="grid items-end gap-2 rounded-xl border border-border p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <Input aria-label={`عنوان پیوند ${n}`} placeholder="راهنمای نویسندگان" value={it.label} maxLength={120} onChange={(e) => setItem(i, { label: e.target.value })} />
+              <Input aria-label={`نشانی پیوند ${n}`} dir="ltr" type="url" placeholder="https://" value={it.url} maxLength={500} onChange={(e) => setItem(i, { url: e.target.value })} />
+              <IconButton label={`حذف پیوند ${n}`} onClick={() => onChange({ items: s.items.filter((_, j) => j !== i) })}>
+                <Trash2 aria-hidden className="size-4 text-danger" />
+              </IconButton>
+            </li>
+          );
+        })}
+      </ol>
+      <Button size="sm" variant="secondary" className="self-start" disabled={s.items.length >= 20} onClick={() => onChange({ items: [...s.items, { label: "", url: "" }] })}>
+        <Plus aria-hidden className="size-4" />
+        پیوند تازه
+      </Button>
     </div>
   );
 }

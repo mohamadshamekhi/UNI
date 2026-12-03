@@ -13,7 +13,7 @@ import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
 import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
-import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@uni/shared/ui/conference";
+import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Links, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@uni/shared/ui/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -227,6 +227,7 @@ export default function EventPage() {
           sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
           text: (sec) => (sec.type === "text" ? <FreeText s={sec} /> : null),
           stats: (sec) => (sec.type === "stats" ? <Stats s={sec} /> : null),
+          links: (sec) => (sec.type === "links" ? <Links s={sec} /> : null),
           cta: (sec) => {
             if (sec.type !== "cta") return null;
             // a button only where it leads somewhere now (registration open, call open)
@@ -324,4 +325,4 @@ export default function EventPage() {
 /** the narrow column of a two-thirds / one-third row stays in view while the wide one scrolls */
 const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);
 /** blocks drawn in the shared section frame (they take the heading, eyebrow and intro themselves) */
-const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"]);
+const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"]);

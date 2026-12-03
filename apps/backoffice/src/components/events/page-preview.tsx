@@ -3,10 +3,10 @@
 import { ArrowLeft, FileText } from "lucide-react";
 import { fmtRial } from "@uni/shared/format";
 import type { EventDetail, EventPageSection } from "@uni/shared/types";
-import { About, Announcements, Banner, Cta, Downloads, Facts, FreeText, Framed, Hero, KeyDates, People, Sponsors, Stats, fileUrl } from "@uni/shared/ui/conference";
+import { About, Announcements, Banner, Cta, Downloads, Facts, FreeText, Framed, Hero, KeyDates, Links, People, Sponsors, Stats, fileUrl } from "@uni/shared/ui/conference";
 
 /** blocks drawn in the shared section frame (same list as the site's event page) */
-const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta"]);
+const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"]);
 
 /**
  * A section as the site draws it, from the organiser's unsaved draft — the same components the
@@ -77,6 +77,8 @@ function draw(s: EventPageSection, e: EventDetail | undefined, slug: string, eve
       return <FreeText s={s} />;
     case "stats":
       return <Stats s={s} />;
+    case "links":
+      return <Links s={s} />;
     case "cta":
       return s.title.trim() ? <Cta s={s} href="#" /> : null;
   }

@@ -762,7 +762,10 @@ export interface BannerPageSection extends PageSectionBase {
   type: 'banner';
   fileId: string | null;
   subtitle?: string;
-  size?: 'short' | 'tall';
+  /** short/tall: a cropped strip; auto: the picture at its own proportions (posters, sidebar banners) */
+  size?: 'short' | 'tall' | 'auto';
+  /** where a click on the banner goes */
+  link?: string;
 }
 /** key dates table: label + calendar day (YYYY-MM-DD) + optional note such as «تمدید شد» */
 export interface DatesPageSection extends PageSectionBase {
@@ -775,6 +778,8 @@ export interface PeoplePageSection extends PageSectionBase {
   type: 'people';
   title?: string;
   items: { name: string; role?: string; fileId: string | null; link?: string }[];
+  /** cards: large portraits; compact: small round photos in a row (committee, secretaries) */
+  style?: 'cards' | 'compact';
 }
 /** sponsors and indexing services: logo, name (also the logo's alt text), optional link */
 export interface SponsorsPageSection extends PageSectionBase {
@@ -793,6 +798,8 @@ export interface AnnouncementsPageSection extends PageSectionBase {
   type: 'announcements';
   title?: string;
   items: { title: string; date: string; body?: string; fileId: string | null }[];
+  /** featured: the first one large, the rest listed; feed: every one as a full post with its poster */
+  style?: 'featured' | 'feed';
 }
 /** free text with the news editor's formatting (topics, the call…); cleaned on save */
 export interface TextPageSection extends PageSectionBase {
@@ -816,7 +823,14 @@ export interface CtaPageSection extends PageSectionBase {
   target: 'register' | 'call' | 'link';
   link?: string;
 }
+/** a list of links, like a site's side menu (call for papers, author guide, contact…) */
+export interface LinksPageSection extends PageSectionBase {
+  type: 'links';
+  title?: string;
+  items: { label: string; url: string }[];
+}
 export type EventPageSection =
+  | LinksPageSection
   | StatsPageSection
   | CtaPageSection
   | TextPageSection
@@ -828,7 +842,7 @@ export type EventPageSection =
   | DownloadsPageSection
   | AnnouncementsPageSection;
 /** column split of a row: "2-1" = two-thirds + one-third (RTL: the wide one on the right) */
-export type RowLayout = '1' | '1-1' | '2-1' | '1-2' | '1-1-1';
+export type RowLayout = '1' | '1-1' | '2-1' | '1-2' | '1-1-1' | '1-2-1';
 export type RowBackground = 'none' | 'soft' | 'brand';
 /** a full-width band of the page: its columns hold section ids, top to bottom */
 export interface PageRow {

@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useId, useState, type ReactNode }
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
-import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, LinksPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
 import { HERO_PILL, HeroBackdrop, HeroCurve } from "./hero-band";
 
 /**
@@ -249,6 +249,7 @@ const GRID: Record<RowLayout, string> = {
   "2-1": "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
   "1-2": "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
   "1-1-1": "md:grid-cols-3",
+  "1-2-1": "lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_minmax(0,1fr)]",
 };
 const BG: Record<RowBackground, string> = {
   none: "py-8 sm:py-10",
@@ -276,7 +277,7 @@ const LookContext = createContext<Look>({});
 export function Framed({ id, s, shell, children }: { id: string; s: EventPageSection; shell: boolean; children: ReactNode }) {
   const look: Look = { title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: s.variant };
   return (
-    <div id={id} className="min-w-0 scroll-mt-36">
+    <div id={id} className="@container min-w-0 scroll-mt-36">
       {shell ? (
         <LookContext.Provider value={look}>{children}</LookContext.Provider>
       ) : (
@@ -295,7 +296,7 @@ function Heading({ look, fallback, headingId }: { look: Look; fallback?: string;
   if (!title && !look.eyebrow && !look.intro) return null;
   const center = look.align === "center";
   return (
-    <header className={`mb-8 flex flex-col gap-3 ${center ? "items-center text-center" : ""}`}>
+    <header className={`mb-5 flex flex-col gap-2.5 @md:mb-8 @md:gap-3 ${center ? "items-center text-center" : ""}`}>
       {look.eyebrow && (
         <p className="inline-flex items-center gap-2.5 text-sm font-bold text-primary [.hero-band_&]:text-gold-bright">
           <span aria-hidden className="h-0.5 w-6 rounded-full bg-gold-bright" />
@@ -303,7 +304,7 @@ function Heading({ look, fallback, headingId }: { look: Look; fallback?: string;
         </p>
       )}
       {title && (
-        <h2 id={headingId} className="text-2xl leading-[1.4] font-black tracking-tight text-balance sm:text-[2rem]">
+        <h2 id={headingId} className="text-xl leading-[1.45] font-black tracking-tight text-balance @md:text-2xl @2xl:text-[2rem] @2xl:leading-[1.4]">
           {title}
         </h2>
       )}
@@ -316,7 +317,7 @@ export function Shell({ title, children, className = "" }: { title?: string; chi
   const headingId = useId();
   const look = useContext(LookContext);
   const named = !!(look.title?.trim() || title);
-  const frame = look.variant === "plain" ? "text-inherit!" : "rounded-[2rem] bg-card p-6 ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_30px_60px_-48px_rgb(15_23_42/0.45)] sm:p-9";
+  const frame = look.variant === "plain" ? "text-inherit!" : "rounded-[1.5rem] bg-card p-5 ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_30px_60px_-48px_rgb(15_23_42/0.45)] @md:rounded-[2rem] @md:p-7 @2xl:p-9";
   return (
     <section aria-labelledby={named ? headingId : undefined} className={`@container ${frame} ${className}`}>
       <Heading look={look} fallback={title} headingId={headingId} />
@@ -379,7 +380,26 @@ function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string
 export function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: string; eventId: string }) {
   const src = s.fileId ? fileUrl(slug, eventId, s.fileId) : null;
   if (!src && !s.subtitle) return null;
-  return (
+  if (s.size === "auto" && src) {
+    // the picture whole, at its own proportions: posters and sidebar banners
+    const img = (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={s.subtitle ?? ""} loading="lazy" className="block h-auto w-full" />
+    );
+    return (
+      <figure className="overflow-hidden rounded-[1.5rem] ring-1 ring-border/60 shadow-[0_24px_50px_-36px_rgb(15_23_42/0.5)]">
+        {s.link ? (
+          <a href={s.link} target="_blank" rel="noopener" className="group block focus-visible:outline-2 focus-visible:outline-primary">
+            <span className="block transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transform-none">{img}</span>
+          </a>
+        ) : (
+          img
+        )}
+        {s.subtitle && <figcaption className="bg-card px-4 py-3 text-sm leading-7 font-semibold">{s.subtitle}</figcaption>}
+      </figure>
+    );
+  }
+  const strip = (
     <section className={`hero-band relative isolate overflow-hidden rounded-[2rem] ${s.size === "short" ? "aspect-[4/1] min-h-32" : "aspect-[16/6] min-h-52"}`}>
       {src && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -391,6 +411,33 @@ export function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: strin
         </div>
       )}
     </section>
+  );
+  return s.link ? (
+    <a href={s.link} target="_blank" rel="noopener" className="block rounded-[2rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+      {strip}
+    </a>
+  ) : (
+    strip
+  );
+}
+
+/** A side menu of links: the classic conference-site quick access list. */
+export function Links({ s }: { s: LinksPageSection }) {
+  if (!s.items.length) return null;
+  return (
+    <Shell title={s.title?.trim() || undefined}>
+      <ul className="-mx-2 flex flex-col">
+        {s.items.map((l, i) => (
+          <li key={i} className="border-b border-border/60 last:border-0">
+            <a href={l.url} target={/^https?:/.test(l.url) ? "_blank" : undefined} rel="noopener" className="group flex items-center gap-3 rounded-xl px-2 py-3 font-semibold transition-colors hover:bg-primary/[0.06] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold-bright" />
+              <span className="min-w-0 flex-1 leading-7">{l.label}</span>
+              <ArrowLeft aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:-translate-x-1 group-hover:text-primary rtl:group-hover:-translate-x-1" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Shell>
   );
 }
 
@@ -442,6 +489,7 @@ export function KeyDates({ s }: { s: DatesPageSection }) {
 export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; eventId: string }) {
   const center = useContext(LookContext).align === "center";
   if (!s.items.length) return null;
+  if (s.style === "compact") return <PeopleCompact s={s} slug={slug} eventId={eventId} center={center} />;
   return (
     <Shell title={s.title?.trim() || "سخنرانان"}>
       <ul className={`flex flex-wrap gap-x-5 gap-y-8 [&>li]:w-[calc(50%-0.625rem)] @xl:[&>li]:w-[calc(33.333%-0.84rem)] @4xl:[&>li]:w-[calc(25%-0.94rem)] ${center ? "justify-center" : ""}`}>
@@ -477,6 +525,45 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
             <li key={i} className={center ? "text-center" : ""}>
               {p.link ? (
                 <a href={p.link} target="_blank" rel="noopener noreferrer" className="group block rounded-[1.5rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                  {body}
+                </a>
+              ) : (
+                <div className="group">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Shell>
+  );
+}
+
+/** Small round photos in a row: a committee, the secretaries. */
+function PeopleCompact({ s, slug, eventId, center }: { s: PeoplePageSection; slug: string; eventId: string; center: boolean }) {
+  return (
+    <Shell title={s.title?.trim() || undefined}>
+      <ul className={`flex flex-wrap gap-x-6 gap-y-5 ${center ? "justify-center" : ""}`}>
+        {s.items.map((p, i) => {
+          const body = (
+            <>
+              <span className="mx-auto block size-24 overflow-hidden rounded-full bg-gradient-to-br from-[#0b2a6f] to-[#7b5cff] ring-4 ring-card shadow-[0_14px_30px_-18px_rgb(15_23_42/0.6)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transform-none">
+                {p.fileId ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={fileUrl(slug, eventId, p.fileId)} alt="" loading="lazy" className="size-full object-cover" />
+                ) : (
+                  <span aria-hidden className="grid size-full place-items-center text-xl font-black text-white">
+                    {p.name.replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "").slice(0, 1)}
+                  </span>
+                )}
+              </span>
+              <span className="mt-3 block text-sm leading-6 font-bold">{p.name}</span>
+              {p.role && <span className="block text-xs leading-5 text-muted-foreground">{p.role}</span>}
+            </>
+          );
+          return (
+            <li key={i} className="w-28 text-center">
+              {p.link ? (
+                <a href={p.link} target="_blank" rel="noopener noreferrer" className="group block rounded-2xl focus-visible:outline-2 focus-visible:outline-primary">
                   {body}
                 </a>
               ) : (
@@ -552,7 +639,7 @@ export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection
                 download
                 className="group flex items-center gap-4 rounded-2xl bg-muted/50 p-3 pe-4 transition-colors hover:bg-primary/[0.06] focus-visible:outline-2 focus-visible:outline-primary"
               >
-                <span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-xl text-xs font-black ${kind.cls}`}>
+                <span aria-hidden className={`hidden size-12 shrink-0 place-items-center rounded-xl text-xs font-black @xs:grid ${kind.cls}`}>
                   {kind.label === "تصویر" ? <FileText className="size-5" /> : kind.label}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -576,6 +663,36 @@ export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection
 export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug: string; eventId: string }) {
   const [weekAgo] = useState(() => tehranDay(new Date(Date.now() - 7 * 86_400_000)));
   if (!s.items.length) return null;
+  if (s.style === "feed")
+    return (
+      <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"}>
+        <ol className="flex flex-col gap-10">
+          {s.items.map((a, i) => (
+            <li key={i}>
+              <article className="flex flex-col gap-4">
+                <div>
+                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <time dateTime={a.date} className="tabular">
+                      {fmtDate(`${a.date}T12:00:00Z`)}
+                    </time>
+                    {a.date >= weekAgo && <Badge tone="info">تازه</Badge>}
+                  </p>
+                  <h3 className="mt-2 text-xl leading-9 font-black text-balance @2xl:text-2xl @2xl:leading-[1.5]">{a.title}</h3>
+                  {a.body && <p className="mt-2 leading-8 whitespace-pre-line text-muted-foreground">{a.body}</p>}
+                </div>
+                {a.fileId && (
+                  <a href={fileUrl(slug, eventId, a.fileId)} target="_blank" rel="noopener" className="block overflow-hidden rounded-[1.5rem] ring-1 ring-border/60" aria-label={`پوستر «${a.title}» در اندازه‌ی کامل`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fileUrl(slug, eventId, a.fileId)} alt="" loading="lazy" className="mx-auto block h-auto max-h-[42rem] w-auto max-w-full" />
+                  </a>
+                )}
+              </article>
+              {i < s.items.length - 1 && <hr className="mt-10 border-border/70" />}
+            </li>
+          ))}
+        </ol>
+      </Shell>
+    );
   const [first, ...rest] = s.items;
   const meta = (date: string) => (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

@@ -223,4 +223,23 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ ...cta, target: 'link', link: 'https://example.com/program.pdf' }] } }).expect(200);
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
+
+  it('a classic three-column page: side menu links, clickable poster banners, compact committee, news feed', async () => {
+    const poster = await image(tf);
+    const sections = [
+      { id: 'menu', type: 'links', title: 'دسترسی سریع', items: [{ label: 'راهنمای نویسندگان', url: 'https://example.com/guide' }] },
+      { id: 'ad', type: 'banner', fileId: poster, size: 'auto', link: 'https://example.com/call' },
+      { id: 'team', type: 'people', items: [{ name: 'دکتر سارا رضایی', fileId: null }], style: 'compact' },
+      { id: 'news', type: 'announcements', items: [{ title: 'تمدید مهلت', date: '2026-12-01', fileId: poster }], style: 'feed' },
+    ];
+    const rows = [{ id: 'r', layout: '1-2-1', columns: [['menu'], ['news'], ['ad', 'team']] }];
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections, rows } }).expect(200);
+    const page = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page as { sections: Section[]; rows: unknown[] };
+    expect(page.sections.slice(0, 4)).toMatchObject(sections);
+    expect(page.rows[0]).toMatchObject(rows[0]!);
+    const bad = (sec: Record<string, unknown>) => t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [sec] } });
+    await bad({ id: 'menu', type: 'links', items: [{ label: 'بدون نشانی', url: 'not a url' }] }).expect(400);
+    await bad({ id: 'team', type: 'people', items: [], style: 'grid' }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
 });
