@@ -3,8 +3,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FULL_BLEED } from "@uni/shared/ui/conference";
 import { SectionPreview } from "./page-preview";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, RotateCcw, Save, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, Monitor, MonitorPlay, RotateCcw, Save, Smartphone, Tablet, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
 import { Button } from "@uni/shared/ui/button";
@@ -137,6 +137,26 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const paletteId = useId();
+  const [preview, setPreview] = useState<null | "desktop" | "tablet" | "mobile">(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  // the preview frame shows the unsaved draft: send it when the frame is ready and on every change
+  useEffect(() => {
+    if (!preview) return;
+    const send = () => frame.current?.contentWindow?.postMessage({ type: "event-page-draft", page: { sections, rows } }, window.location.origin);
+    send();
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.type === "event-page-preview-ready") send();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("message", onMessage);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [preview, sections, rows]);
   // the event as the site sees it, for the hero, details and description previews
   const detail = useQuery({ queryKey: ["event-public", slug, eventId], queryFn: () => api<EventDetail>(`/v1/events/${eventId}`, { tenant: slug }), retry: false });
   const [dirty, setDirty] = useState(false);
@@ -384,10 +404,16 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
           صفحه همان‌طور که در سایت دیده می‌شود جلوی شماست. اجزا را از جعبه‌ی «اجزای صفحه» به هر ستونی بکشید، روی هر بخش بزنید تا تنظیمات و محتوایش کنارش باز شود، و با نشان «ردیف» بالای هر ردیف ستون‌ها، زمینه و عرض آن را تعیین کنید.
         </p>
-        <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
-          <ExternalLink aria-hidden className="size-4" />
-          مشاهده در سایت
-        </a>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setPreview("desktop")} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-on-primary hover:opacity-90">
+            <MonitorPlay aria-hidden className="size-4" />
+            پیش‌نمایش
+          </button>
+          <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
+            <ExternalLink aria-hidden className="size-4" />
+            مشاهده در سایت
+          </a>
+        </div>
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
@@ -650,6 +676,14 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             <span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
             <button
               type="button"
+              onClick={() => setPreview("desktop")}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <MonitorPlay aria-hidden className="size-3.5" />
+              پیش‌نمایش
+            </button>
+            <button
+              type="button"
               onClick={reset}
               title="بازگشت به چیدمان پیش‌فرض"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
@@ -671,6 +705,48 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
           </div>
         </div>
       </fieldset>
+
+      {preview && (
+        // full-screen preview of the draft, without the editor's outlines; real viewport widths per device
+        <div role="dialog" aria-modal="true" aria-label="پیش‌نمایش صفحه همایش" className="fixed inset-0 z-[60] flex flex-col bg-[#0b1020]/80 backdrop-blur-sm">
+          <div className="flex items-center gap-3 px-4 py-3 text-white">
+            <span className="text-sm font-bold">پیش‌نمایش صفحه</span>
+            <span className="text-xs text-white/60">{dirty ? "شامل تغییرات ذخیره‌نشده" : "همان چیزی که در سایت دیده می‌شود"}</span>
+            <div role="radiogroup" aria-label="اندازه‌ی صفحه" className="mx-auto flex gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15">
+              {(
+                [
+                  ["desktop", "دسکتاپ", Monitor],
+                  ["tablet", "تبلت", Tablet],
+                  ["mobile", "موبایل", Smartphone],
+                ] as const
+              ).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={preview === key}
+                  onClick={() => setPreview(key)}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${preview === key ? "bg-white text-[#0b1f52]" : "text-white/75 hover:text-white"}`}
+                >
+                  <Icon aria-hidden className="size-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setPreview(null)} aria-label="بستن پیش‌نمایش" className="grid size-9 cursor-pointer place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/20">
+              <X aria-hidden className="size-4" />
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 justify-center px-4 pb-4">
+            <iframe
+              ref={frame}
+              title="پیش‌نمایش صفحه همایش"
+              src={`/preview/event?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(eventId)}`}
+              className={`h-full rounded-2xl bg-background shadow-2xl ring-1 ring-white/10 transition-[width] duration-300 ${preview === "desktop" ? "w-full" : preview === "tablet" ? "w-[820px] max-w-full" : "w-[390px] max-w-full"}`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

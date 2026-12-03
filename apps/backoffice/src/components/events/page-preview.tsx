@@ -13,8 +13,9 @@ const SHELLED = new Set(["description", "dates", "people", "sponsors", "download
  * event page uses. Event-wide blocks (hero, details, description) need the event itself; until it
  * loads (or when it is not public yet) they show a short placeholder.
  */
-export function SectionPreview({ s, e, slug, eventId, files }: { s: EventPageSection; e: EventDetail | undefined; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }> }) {
+export function SectionPreview({ s, e, slug, eventId, files, quiet = false }: { s: EventPageSection; e: EventDetail | undefined; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }>; /** draw nothing for an empty section (the full-page preview) */ quiet?: boolean }) {
   const body = draw(s, e, slug, eventId, files);
+  if (!body && quiet) return null;
   if (!body) return <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">هنوز محتوایی ندارد؛ با «ویرایش» پرش کنید.</p>;
   if (s.type === "header") return body;
   return (
