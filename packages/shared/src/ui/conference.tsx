@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Maximize2, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
@@ -850,24 +850,73 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
   );
 }
 
-/** Big numbers; hairlines between them, gradient figures (gold on the brand band). */
+/** Big numbers as tiles that count up once they scroll into view. */
 export function Stats({ s }: { s: StatsPageSection }) {
   const look = useContext(LookContext);
   if (!s.items.length) return null;
   const center = look.align !== "start";
-  const cols = s.items.length >= 4 ? "lg:grid-cols-4" : s.items.length === 3 ? "md:grid-cols-3" : "";
+  const cols = s.items.length >= 4 ? "@3xl:grid-cols-4" : s.items.length === 3 ? "@2xl:grid-cols-3" : "";
   return (
     <Shell title={s.title?.trim() || undefined} eyebrow="در یک نگاه">
-      <dl className={`grid grid-cols-2 gap-y-10 ${cols}`}>
+      <dl className={`grid grid-cols-1 gap-4 @sm:grid-cols-2 ${cols}`}>
         {s.items.map((it, i) => (
-          <div key={i} className={`flex flex-col gap-2 px-4 [&:not(:first-child)]:md:border-s [&:not(:first-child)]:md:border-border/70 [.hero-band_&]:border-white/15 ${center ? "items-center text-center" : ""}`}>
-            <dt className="order-2 text-[0.95rem] font-semibold text-muted-foreground [.hero-band_&]:text-white/75">{it.label}</dt>
-            <dd className="order-1 bg-gradient-to-l from-primary to-[#7b5cff] bg-clip-text pb-1 tabular text-5xl leading-tight font-black text-transparent sm:text-6xl [.hero-band_&]:from-gold-bright [.hero-band_&]:to-white">{toFaDigits(it.value)}</dd>
+          <div
+            key={i}
+            className={`group relative isolate flex flex-col gap-2 overflow-hidden rounded-[1.5rem] bg-card p-6 ring-1 ring-border/60 shadow-[0_24px_50px_-40px_rgb(15_23_42/0.55)] transition-transform duration-300 hover:-translate-y-1 motion-reduce:transform-none @2xl:p-7 [.hero-band_&]:bg-white/[0.06] [.hero-band_&]:ring-white/15 ${center ? "items-center text-center" : ""}`}
+          >
+            <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-l from-primary via-[#7b5cff] to-gold-bright" />
+            <span aria-hidden className="absolute -top-16 start-1/2 -z-10 size-40 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl transition-opacity duration-500 group-hover:opacity-100 [@media(hover:hover)]:opacity-60 rtl:translate-x-1/2" />
+            <dt className="order-2 text-[0.95rem] font-bold text-foreground/80 [.hero-band_&]:text-white/80">{it.label}</dt>
+            <dd className="order-1 bg-gradient-to-l from-primary to-[#7b5cff] bg-clip-text pb-1 tabular text-5xl leading-tight font-black text-transparent @2xl:text-6xl [.hero-band_&]:from-gold-bright [.hero-band_&]:to-white">
+              <CountUp value={it.value} />
+            </dd>
             {it.note && <dd className="order-3 text-xs text-muted-foreground [.hero-band_&]:text-white/60">{it.note}</dd>}
           </div>
         ))}
       </dl>
     </Shell>
+  );
+}
+
+const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+/** A figure such as «۱۲۰+» counted up from zero the first time it is seen; reduced motion shows it as is. */
+function CountUp({ value }: { value: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState<number | null>(null); // null: the final figure
+  const parts = value.replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d))).match(/^(\D*)(\d+)(.*)$/);
+  useEffect(() => {
+    const m = value.replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d))).match(/^(\D*)(\d+)(.*)$/);
+    const el = ref.current;
+    if (!m || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = Number(m[2]);
+    // a timer measured against the clock, not animation frames: it always reaches the final figure,
+    // even in a background tab where frames are paused
+    let timer = 0;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        io.disconnect();
+        const t0 = Date.now();
+        timer = window.setInterval(() => {
+          const p = Math.min(1, (Date.now() - t0) / 1400);
+          setShown(p < 1 ? Math.round(target * (1 - Math.pow(1 - p, 3))) : null);
+          if (p >= 1) window.clearInterval(timer);
+        }, 30);
+      },
+      { threshold: 0.5 },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      window.clearInterval(timer);
+    };
+  }, [value]);
+  const text = parts && shown !== null ? `${parts[1]}${shown}${parts[3]}` : value;
+  return (
+    <span ref={ref}>
+      <span aria-hidden>{toFaDigits(text)}</span>
+      <span className="sr-only">{toFaDigits(value)}</span>
+    </span>
   );
 }
 
