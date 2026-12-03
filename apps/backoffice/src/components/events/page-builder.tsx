@@ -200,6 +200,13 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   };
   const addRow = () => commit(sections, [...rows, { id: newId("r"), layout: "1-1", columns: [[], []] }]);
   const removeRow = (ri: number) => commit(sections, rows.filter((_, x) => x !== ri));
+  /** delete: added sections go for good (after a confirm); the event's own blocks leave the page and can come back */
+  const drop = (s: EventPageSection) => {
+    if (isBuiltin(s)) {
+      patch(s.id, { hidden: true });
+      setSelected(null);
+    } else if (window.confirm(`«${LABEL[s.type].replace(/ \(.*\)$/, "")}» و محتوایش حذف شود؟`)) remove(s.id);
+  };
   const remove = (id: string) => {
     commit(sections.filter((s) => s.id !== id), without(rows, id));
     setSelected(null);
@@ -302,7 +309,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
             setSelected({ kind: "section", id: s.id });
           }
         }}
-        className={`group/sec relative min-w-0 cursor-pointer rounded-[1.25rem] outline-offset-4 transition-[outline-color,opacity] focus-visible:outline-2 focus-visible:outline-primary ${on ? "outline-2 outline-primary" : "outline-2 outline-transparent hover:outline-primary/40"} ${drag === s.id ? "opacity-40" : ""} ${s.hidden ? "opacity-50" : ""}`}
+        className={`group/sec relative min-w-0 cursor-pointer rounded-[1.25rem] outline-offset-4 transition-[outline-color,opacity] focus-visible:outline-2 focus-visible:outline-primary ${on ? "outline-2 outline-primary" : "outline-2 outline-transparent hover:outline-primary/40"} ${drag === s.id ? "opacity-40" : ""}`}
       >
         {/* the toolbar floats on the block's top edge */}
         <div onClick={(e) => e.stopPropagation()} className={`absolute -top-4 end-3 z-20 flex items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-foreground shadow-[0_10px_24px_-12px_rgb(15_23_42/0.5)] ring-1 ring-border transition-opacity ${on ? "opacity-100" : "opacity-0 group-hover/sec:opacity-100 group-focus-within/sec:opacity-100"}`}>
@@ -324,15 +331,33 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
           <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
             {s.hidden ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
           </IconButton>
-          {!isBuiltin(s) && (
-            <IconButton label={`حذف «${LABEL[s.type]}»`} onClick={() => remove(s.id)}>
-              <Trash2 aria-hidden className="size-3.5 text-danger" />
-            </IconButton>
-          )}
+          <IconButton label={isBuiltin(s) ? `برداشتن «${LABEL[s.type]}» از صفحه` : `حذف «${LABEL[s.type]}»`} onClick={() => drop(s)}>
+            <Trash2 aria-hidden className="size-3.5 text-danger" />
+          </IconButton>
         </div>
-        <div inert className="pointer-events-none select-none">
-          <SectionPreview s={s} e={detail.data} slug={slug} eventId={eventId} files={files} />
-        </div>
+        {s.hidden ? (
+          // off the page: a slim strip to bring it back, so the canvas stays what the site shows
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-border bg-muted/40 px-4 py-3 text-sm">
+            <EyeOff aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 text-muted-foreground">
+              «{LABEL[s.type].replace(/ \(.*\)$/, "")}» در سایت نمایش داده نمی‌شود
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                patch(s.id, { hidden: false });
+              }}
+            >
+              بازگرداندن
+            </Button>
+          </div>
+        ) : (
+          <div inert className="pointer-events-none select-none">
+            <SectionPreview s={s} e={detail.data} slug={slug} eventId={eventId} files={files} />
+          </div>
+        )}
       </div>
     );
   };
@@ -468,12 +493,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                         {selectedSection.hidden ? <Eye aria-hidden className="size-4" /> : <EyeOff aria-hidden className="size-4" />}
                         {selectedSection.hidden ? "نمایش در سایت" : "پنهان کردن"}
                       </Button>
-                      {!isBuiltin(selectedSection) && (
-                        <Button size="sm" variant="ghost" onClick={() => remove(selectedSection.id)}>
-                          <Trash2 aria-hidden className="size-4 text-danger" />
-                          حذف بخش
-                        </Button>
-                      )}
+                      <Button size="sm" variant="ghost" onClick={() => drop(selectedSection)}>
+                        <Trash2 aria-hidden className="size-4 text-danger" />
+                        {isBuiltin(selectedSection) ? "برداشتن از صفحه" : "حذف بخش"}
+                      </Button>
                     </div>
                     <div className="-mx-3 [&>*]:border-t [&>*]:border-border">
                       <Editor s={selectedSection} slug={slug} eventId={eventId} dates={dates} files={files} onChange={(p) => patch(selectedSection.id, p)} />
