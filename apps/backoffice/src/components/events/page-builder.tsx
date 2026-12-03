@@ -125,6 +125,9 @@ const newSection = (type: AddableType): EventPageSection => {
   }
 };
 
+/** the desktop width the canvas draws the page at */
+const SITE_WIDTH = 1440;
+
 /** where a section can go: a column of a row, or a new row at the end */
 type Spot = { row: number; col: number } | "new";
 
@@ -137,6 +140,17 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const paletteId = useId();
+  // the canvas draws the page at a real desktop width and scales it down to fit, so widths and
+  // breakpoints match the site
+  const stage = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setScale(Math.min(1, (entry?.contentRect.width ?? SITE_WIDTH) / SITE_WIDTH)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [preview, setPreview] = useState<null | "desktop" | "tablet" | "mobile">(null);
   const frame = useRef<HTMLIFrameElement>(null);
   // the preview frame shows the unsaved draft: send it when the frame is ready and on every change
@@ -429,7 +443,8 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                   {portalUrl.replace(/^https?:\/\//, "")}/{slug}/events/{eventId.slice(0, 8)}…
                 </span>
               </div>
-              <ol data-guide="event-page-rows">
+              <div ref={stage} className="relative">
+              <ol data-guide="event-page-rows" style={{ width: SITE_WIDTH, zoom: scale }}>
                 {rows.map((row, ri) => {
                   const hero = isHero(row);
                   const l = layoutOf(row.layout);
@@ -448,7 +463,9 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                         ردیف {fa(ri + 1)}
                         <span className="font-normal text-muted-foreground">· {hero ? "سربرگ" : l.label}</span>
                       </button>
-                      <div className={`grid items-start gap-6 ${hero ? "p-0 [&>div>div>section]:rounded-none" : row.width === "full" && row.columns.flat().every((id) => byId.get(id)?.type === "banner") ? `${(row.background ?? "none") === "none" ? "" : "py-9"} ${FULL_BLEED}` : "px-5 py-9"} ${l.grid}`}>
+                      <div
+                        className={`grid items-start gap-8 ${hero ? "p-0 [&>div>div>section]:rounded-none" : row.width === "full" && row.columns.flat().every((id) => byId.get(id)?.type === "banner") ? `${(row.background ?? "none") === "none" ? "" : "py-10"} ${FULL_BLEED}` : row.width === "full" ? "px-10 py-10" : "mx-auto max-w-6xl px-8 py-10"} ${l.grid}`}
+                      >
                         {row.columns.map((col, ci) => {
                           const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
                           return (
@@ -468,6 +485,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
                   );
                 })}
               </ol>
+              </div>
               {/* dropping here starts a new row at the end of the page */}
               <div
                 onDragOver={(e) => {
