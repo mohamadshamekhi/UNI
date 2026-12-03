@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SectionPreview } from "./page-preview";
-import { ArrowDown, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
@@ -35,7 +35,6 @@ const BACKGROUNDS: { key: RowBackground; label: string }[] = [
   { key: "soft", label: "زمینه‌ی ملایم" },
   { key: "brand", label: "زمینه‌ی رنگی (رنگ دانشگاه)" },
 ];
-const BG_PREVIEW: Record<RowBackground, string> = { none: "bg-muted/30", soft: "bg-muted/70", brand: "bg-primary/15" };
 /** the row's background as the site draws it, behind each section's preview */
 const BAND: Record<RowBackground, string> = { none: "bg-background", soft: "bg-muted/50", brand: "hero-band text-white [&_section]:text-foreground" };
 /** column names as seen on the page (right to left) */
@@ -133,7 +132,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const toast = useToast();
   const [sections, setSections] = useState<EventPageSection[]>(page.sections);
   const [rows, setRows] = useState<PageRow[]>(() => page.rows ?? defaultRows(page.sections));
-  const [open, setOpen] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ kind: "section" | "row"; id: string } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const paletteId = useId();
@@ -159,7 +158,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       const s = newSection(id.slice(4) as AddableType);
       list = [...sections, s];
       id = s.id;
-      setOpen(s.id);
+      setSelected({ kind: "section", id: s.id });
     }
     let next = without(rows, id);
     if (spot === "new") next = [...next, { id: newId("r"), layout: "1", columns: [[id]] }];
@@ -201,7 +200,10 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   };
   const addRow = () => commit(sections, [...rows, { id: newId("r"), layout: "1-1", columns: [[], []] }]);
   const removeRow = (ri: number) => commit(sections, rows.filter((_, x) => x !== ri));
-  const remove = (id: string) => commit(sections.filter((s) => s.id !== id), without(rows, id));
+  const remove = (id: string) => {
+    commit(sections.filter((s) => s.id !== id), without(rows, id));
+    setSelected(null);
+  };
 
   /** every column a section can be moved to, named as on the page */
   const spots = rows.flatMap((r, ri) => (isHero(r) ? [] : r.columns.map((_, ci) => ({ value: `${ri}:${ci}`, label: `ردیف ${fa(ri + 1)}${r.columns.length > 1 ? ` · ${colName(r.columns.length, ci)}` : ""}` }))));
@@ -248,80 +250,101 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     commit(kept, defaultRows(kept));
   };
 
-  const card = (s: EventPageSection, ri: number, ci: number, i: number, count: number) => (
-    <li
-      key={s.id}
-      draggable={s.type !== "header" && !disabled}
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", s.id);
-        e.dataTransfer.effectAllowed = "move";
-        setDrag(s.id);
-      }}
-      onDragEnd={() => setDrag(null)}
-      onDragOver={(e) => {
-        if (drag && drag !== s.id && s.type !== "header") e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (!drag || s.type === "header") return;
-        e.preventDefault();
-        e.stopPropagation();
-        place(drag, { row: ri, col: ci }, s.id);
-        setDrag(null);
-      }}
-      className={`overflow-hidden rounded-xl border bg-card text-foreground transition-shadow ${drag === s.id ? "border-primary opacity-50" : "border-border"} ${s.hidden ? "opacity-60" : ""}`}
-    >
-      <div className="flex flex-wrap items-center gap-1.5 px-2 py-2">
-        {s.type !== "header" && <GripVertical aria-hidden className="size-4 shrink-0 cursor-grab text-muted-foreground" />}
-        <span className="min-w-0 flex-1 basis-48 text-sm font-semibold">
-          {LABEL[s.type]}
-          {s.hidden && <span className="ms-2 text-xs font-normal text-muted-foreground">(پنهان)</span>}
-          <Summary s={s} />
-        </span>
-        {s.type !== "header" && (
-          <>
-            <Select aria-label={`جابه‌جایی «${LABEL[s.type]}» به`} className="h-8 w-auto max-w-40 text-xs" value={`${ri}:${ci}`} onChange={(e) => place(s.id, e.target.value === "new" ? "new" : { row: +e.target.value.split(":")[0]!, col: +e.target.value.split(":")[1]! })}>
-              {spots.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-              <option value="new">ردیف تازه در انتها</option>
-            </Select>
-            <IconButton label={`بالاتر بردن «${LABEL[s.type]}»`} disabled={i === 0} onClick={() => shift(ri, ci, i, -1)}>
-              <ArrowUp aria-hidden className="size-4" />
-            </IconButton>
-            <IconButton label={`پایین‌تر بردن «${LABEL[s.type]}»`} disabled={i === count - 1} onClick={() => shift(ri, ci, i, 1)}>
-              <ArrowDown aria-hidden className="size-4" />
-            </IconButton>
-          </>
-        )}
-        <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
-          {s.hidden ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
-        </IconButton>
-        <Button size="sm" variant="secondary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
-          {open === s.id ? "بستن" : "ویرایش"}
-        </Button>
-        {!isBuiltin(s) && (
-          <>
+  /** where a section sits: row, column, index */
+  const locate = (id: string) => {
+    for (let ri = 0; ri < rows.length; ri++)
+      for (let ci = 0; ci < rows[ri]!.columns.length; ci++) {
+        const i = rows[ri]!.columns[ci]!.indexOf(id);
+        if (i >= 0) return { ri, ci, i, count: rows[ri]!.columns[ci]!.length };
+      }
+    return null;
+  };
+  const selectedSection = selected?.kind === "section" ? byId.get(selected.id) : undefined;
+  const selectedRow = selected?.kind === "row" ? rows.findIndex((r) => r.id === selected.id) : -1;
+  const dropTarget = (ri: number, ci: number, before?: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (drag && drag !== before && !isHero(rows[ri]!)) e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!drag || isHero(rows[ri]!)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      place(drag, { row: ri, col: ci }, before);
+      setDrag(null);
+    },
+  });
+
+  /** one section on the canvas: the real component, outlined on hover, a small toolbar, a click opens its settings */
+  const block = (s: EventPageSection, ri: number, ci: number, i: number, count: number) => {
+    const on = selected?.kind === "section" && selected.id === s.id;
+    return (
+      <div
+        key={s.id}
+        role="button"
+        tabIndex={0}
+        aria-label={`ویرایش «${LABEL[s.type]}»`}
+        aria-pressed={on}
+        draggable={s.type !== "header" && !disabled}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", s.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDrag(s.id);
+        }}
+        onDragEnd={() => setDrag(null)}
+        {...dropTarget(ri, ci, s.id)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSelected({ kind: "section", id: s.id });
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setSelected({ kind: "section", id: s.id });
+          }
+        }}
+        className={`group/sec relative min-w-0 cursor-pointer rounded-[1.25rem] outline-offset-4 transition-[outline-color,opacity] focus-visible:outline-2 focus-visible:outline-primary ${on ? "outline-2 outline-primary" : "outline-2 outline-transparent hover:outline-primary/40"} ${drag === s.id ? "opacity-40" : ""} ${s.hidden ? "opacity-50" : ""}`}
+      >
+        {/* the toolbar floats on the block's top edge */}
+        <div onClick={(e) => e.stopPropagation()} className={`absolute -top-4 end-3 z-20 flex items-center gap-0.5 rounded-full bg-card px-1.5 py-0.5 text-foreground shadow-[0_10px_24px_-12px_rgb(15_23_42/0.5)] ring-1 ring-border transition-opacity ${on ? "opacity-100" : "opacity-0 group-hover/sec:opacity-100 group-focus-within/sec:opacity-100"}`}>
+          {s.type !== "header" && <GripVertical aria-hidden className="size-4 cursor-grab text-muted-foreground" />}
+          <span className="px-1.5 text-xs font-bold whitespace-nowrap">
+            {LABEL[s.type].replace(/ \(.*\)$/, "")}
+            {s.hidden && <span className="ms-1 font-normal text-muted-foreground">(پنهان)</span>}
+          </span>
+          {s.type !== "header" && (
+            <>
+              <IconButton label={`بالاتر بردن «${LABEL[s.type]}»`} disabled={i === 0} onClick={() => shift(ri, ci, i, -1)}>
+                <ArrowUp aria-hidden className="size-3.5" />
+              </IconButton>
+              <IconButton label={`پایین‌تر بردن «${LABEL[s.type]}»`} disabled={i === count - 1} onClick={() => shift(ri, ci, i, 1)}>
+                <ArrowDown aria-hidden className="size-3.5" />
+              </IconButton>
+            </>
+          )}
+          <IconButton label={s.hidden ? `نمایش «${LABEL[s.type]}»` : `پنهان کردن «${LABEL[s.type]}»`} pressed={!!s.hidden} onClick={() => patch(s.id, { hidden: !s.hidden })}>
+            {s.hidden ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
+          </IconButton>
+          {!isBuiltin(s) && (
             <IconButton label={`حذف «${LABEL[s.type]}»`} onClick={() => remove(s.id)}>
-              <Trash2 aria-hidden className="size-4 text-danger" />
+              <Trash2 aria-hidden className="size-3.5 text-danger" />
             </IconButton>
-          </>
-        )}
+          )}
+        </div>
+        <div inert className="pointer-events-none select-none">
+          <SectionPreview s={s} e={detail.data} slug={slug} eventId={eventId} files={files} />
+        </div>
       </div>
-      {/* what the site shows for this section, live from the draft */}
-      <div inert className={`pointer-events-none rounded-b-xl border-t border-border/70 p-3 select-none ${BAND[rows[ri]!.background ?? "none"]}`}>
-        <SectionPreview s={s} e={detail.data} slug={slug} eventId={eventId} files={files} />
-      </div>
-      {open === s.id && <Editor s={s} slug={slug} eventId={eventId} dates={dates} files={files} onChange={(p) => patch(s.id, p)} />}
-    </li>
-  );
+    );
+  };
+
+  const at = selectedSection ? locate(selectedSection.id) : null;
+  const r = selectedRow >= 0 ? rows[selectedRow]! : null;
 
   return (
     <div className="flex flex-col gap-5" data-guide="event-page-builder">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
-          صفحه‌ی همایش از چند ردیف ساخته می‌شود و هر ردیف یک نوار تمام‌عرض در سایت است. برای هر ردیف تعداد و پهنای ستون‌ها و رنگ زمینه را انتخاب کنید و بخش‌ها را با کشیدن (یا فهرست «جابه‌جایی») در هر ستونی که می‌خواهید بگذارید. ستون اول، ستون راست صفحه است. «سربرگ» همیشه یک ردیف کامل است. با «ویرایش» هر بخش، متن و ظاهرش را تعیین کنید؛ عنوان، دکمه‌ها و تصویر سربرگ هم همان‌جا تنظیم می‌شوند.
+          صفحه همان‌طور که در سایت دیده می‌شود جلوی شماست. اجزا را از جعبه‌ی «اجزای صفحه» به هر ستونی بکشید، روی هر بخش بزنید تا تنظیمات و محتوایش کنارش باز شود، و با نشان «ردیف» بالای هر ردیف ستون‌ها، زمینه و عرض آن را تعیین کنید.
         </p>
         <a href={`${portalUrl}/${slug}/events/${eventId}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-sm hover:bg-muted/60">
           <ExternalLink aria-hidden className="size-4" />
@@ -330,150 +353,245 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       </div>
 
       <fieldset disabled={disabled} className="flex flex-col gap-4">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_15rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-        <ol className="flex flex-col gap-4" data-guide="event-page-rows">
-          {rows.map((r, ri) => {
-            const hero = isHero(r);
-            const l = layoutOf(r.layout);
-            return (
-              <li key={r.id} className={`@container rounded-2xl border border-border p-3 ${BG_PREVIEW[r.background ?? "none"]}`}>
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold">
-                    ردیف {fa(ri + 1)}
-                    {hero && <span className="ms-2 text-xs font-normal text-muted-foreground">سربرگ صفحه (تمام‌عرض)</span>}
-                  </h3>
-                  <span className="flex-1" />
-                  {!hero && (
-                    <>
-                      <div role="radiogroup" aria-label={`ستون‌های ردیف ${fa(ri + 1)}`} className="flex gap-1">
-                        {LAYOUTS.map((x) => (
-                          <button
-                            key={x.key}
-                            type="button"
-                            role="radio"
-                            aria-checked={r.layout === x.key}
-                            aria-label={x.label}
-                            title={x.label}
-                            onClick={() => setLayout(ri, x.key)}
-                            className={`flex h-8 w-11 cursor-pointer gap-0.5 rounded-lg border p-1 ${r.layout === x.key ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted"}`}
-                          >
-                            {x.cols.map((w, k) => (
-                              <span key={k} style={{ flexGrow: w }} className={`rounded-sm ${r.layout === x.key ? "bg-primary/70" : "bg-muted-foreground/30"}`} />
-                            ))}
-                          </button>
-                        ))}
-                      </div>
-                      <Select aria-label={`عرض ردیف ${fa(ri + 1)}`} className="h-8 w-auto max-w-40 text-xs" value={r.width ?? "contained"} onChange={(e) => setRow(ri, { width: e.target.value as "contained" | "full" })}>
-                        <option value="contained">داخل کادر صفحه</option>
-                        <option value="full">تمام‌عرض (لبه تا لبه)</option>
-                      </Select>
-                      <Select aria-label={`زمینه‌ی ردیف ${fa(ri + 1)}`} className="h-8 w-auto max-w-48 text-xs" value={r.background ?? "none"} onChange={(e) => setRow(ri, { background: e.target.value as RowBackground })}>
-                        {BACKGROUNDS.map((b) => (
-                          <option key={b.key} value={b.key}>
-                            {b.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </>
-                  )}
-                  <IconButton label={`بالاتر بردن ردیف ${fa(ri + 1)}`} disabled={ri === 0} onClick={() => moveRow(ri, -1)}>
-                    <ArrowUp aria-hidden className="size-4" />
-                  </IconButton>
-                  <IconButton label={`پایین‌تر بردن ردیف ${fa(ri + 1)}`} disabled={ri === rows.length - 1} onClick={() => moveRow(ri, 1)}>
-                    <ArrowDown aria-hidden className="size-4" />
-                  </IconButton>
-                  {!hero && (
-                    <IconButton label={r.columns.some((c) => c.length) ? `حذف ردیف ${fa(ri + 1)} (اول بخش‌هایش را جابه‌جا کنید)` : `حذف ردیف ${fa(ri + 1)}`} disabled={r.columns.some((c) => c.length)} onClick={() => removeRow(ri)}>
-                      <Trash2 aria-hidden className="size-4 text-danger" />
-                    </IconButton>
-                  )}
-                </div>
-                <div className={`grid gap-3 ${l.grid}`}>
-                  {r.columns.map((col, ci) => {
-                    const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
-                    return (
-                      <div
-                        key={ci}
-                        onDragOver={(e) => {
-                          if (drag && !hero) e.preventDefault();
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          {/* the canvas: the page as the site draws it */}
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="overflow-hidden rounded-2xl border border-border bg-background shadow-[0_24px_60px_-40px_rgb(15_23_42/0.5)]" onClick={() => setSelected(null)}>
+              <div aria-hidden className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2.5">
+                <span className="size-2.5 rounded-full bg-rose-400/80" />
+                <span className="size-2.5 rounded-full bg-amber-400/80" />
+                <span className="size-2.5 rounded-full bg-emerald-400/80" />
+                <span dir="ltr" className="ms-3 truncate rounded-full bg-card px-3 py-0.5 text-xs text-muted-foreground ring-1 ring-border">
+                  {portalUrl.replace(/^https?:\/\//, "")}/{slug}/events/{eventId.slice(0, 8)}…
+                </span>
+              </div>
+              <ol data-guide="event-page-rows">
+                {rows.map((row, ri) => {
+                  const hero = isHero(row);
+                  const l = layoutOf(row.layout);
+                  const on = selected?.kind === "row" && selected.id === row.id;
+                  return (
+                    <li key={row.id} className={`group/row relative @container ${BAND[row.background ?? "none"]} ${on ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelected({ kind: "row", id: row.id });
                         }}
-                        onDrop={(e) => {
-                          if (!drag || hero) return;
-                          e.preventDefault();
-                          place(drag, { row: ri, col: ci });
-                          setDrag(null);
-                        }}
-                        className={`min-w-0 rounded-xl ${r.columns.length > 1 ? "border border-dashed border-border p-2" : ""} ${drag && !hero ? "outline-2 outline-dashed outline-primary/40" : ""}`}
+                        className={`absolute top-2 start-2 z-20 inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-xs font-bold text-foreground shadow ring-1 ring-border transition-opacity focus-visible:opacity-100 ${on ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"}`}
                       >
-                        {r.columns.length > 1 && <p className="mb-1.5 px-1 text-xs text-muted-foreground">{colName(r.columns.length, ci)}</p>}
-                        {items.length === 0 ? (
-                          <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs text-muted-foreground">بخشی را اینجا بکشید</p>
-                        ) : (
-                          <ol className="flex flex-col gap-2">{items.map((s, i) => card(s, ri, ci, i, items.length))}</ol>
-                        )}
+                        <Rows3 aria-hidden className="size-3.5 text-primary" />
+                        ردیف {fa(ri + 1)}
+                        <span className="font-normal text-muted-foreground">· {hero ? "سربرگ" : l.label}</span>
+                      </button>
+                      <div className={`grid items-start gap-6 ${hero ? "p-3" : "px-5 py-9"} ${l.grid}`}>
+                        {row.columns.map((col, ci) => {
+                          const items = col.map((id) => byId.get(id)).filter((s): s is EventPageSection => !!s);
+                          return (
+                            <div key={ci} {...dropTarget(ri, ci)} className={`flex min-h-24 min-w-0 flex-col gap-6 rounded-2xl ${drag && !hero ? "outline-2 outline-offset-4 outline-dashed outline-primary/40" : ""}`}>
+                              {items.length === 0 ? (
+                                <p className="grid flex-1 place-items-center rounded-2xl border-2 border-dashed border-border/80 bg-card/40 px-3 py-8 text-center text-xs text-muted-foreground">
+                                  {row.columns.length > 1 ? `${colName(row.columns.length, ci)} — ` : ""}جزئی را اینجا بکشید
+                                </p>
+                              ) : (
+                                items.map((s, i) => block(s, ri, ci, i, items.length))
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-        {/* dropping here starts a new row at the end of the page */}
-        <div
-          onDragOver={(e) => {
-            if (drag) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            if (!drag) return;
-            e.preventDefault();
-            place(drag, "new");
-            setDrag(null);
-          }}
-          className={`grid place-items-center rounded-2xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${drag ? "border-primary/60 bg-primary/5 text-primary" : "border-border text-muted-foreground"}`}
-        >
-          {drag ? "برای ساختن ردیف تازه اینجا رها کنید" : "اجزا را از جعبه‌ی «اجزای صفحه» به هر ستون یا اینجا بکشید"}
-        </div>
-        <Button variant="secondary" className="self-start" onClick={addRow}>
-          <Rows3 aria-hidden className="size-4" />
-          ردیف خالی تازه
-        </Button>
-        </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              {/* dropping here starts a new row at the end of the page */}
+              <div
+                onDragOver={(e) => {
+                  if (drag) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (!drag) return;
+                  e.preventDefault();
+                  place(drag, "new");
+                  setDrag(null);
+                }}
+                className={`m-4 grid place-items-center rounded-2xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${drag ? "border-primary/60 bg-primary/5 text-primary" : "border-border text-muted-foreground"}`}
+              >
+                {drag ? "برای ساختن ردیف تازه اینجا رها کنید" : "برای ردیف تازه، جزئی را اینجا بکشید"}
+              </div>
+            </div>
+            <Button variant="secondary" className="self-start" onClick={addRow}>
+              <Rows3 aria-hidden className="size-4" />
+              ردیف خالی تازه
+            </Button>
+          </div>
 
-        <aside aria-labelledby={paletteId} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 xl:sticky xl:top-20" data-guide="event-page-add">
-          <h3 id={paletteId} className="px-1 text-sm font-bold">
-            اجزای صفحه
-          </h3>
-          <p className="px-1 text-xs leading-6 text-muted-foreground">هر جزء را بکشید و در ستون دلخواه رها کنید، یا رویش بزنید تا در ردیفی تازه پایین صفحه اضافه شود.</p>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-1">
-            {ADDABLE.map((a) => (
-              <li key={a.type}>
-                <button
-                  type="button"
-                  draggable={!disabled}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("text/plain", `new:${a.type}`);
-                    e.dataTransfer.effectAllowed = "copy";
-                    setDrag(`new:${a.type}`);
-                  }}
-                  onDragEnd={() => setDrag(null)}
-                  onClick={() => place(`new:${a.type}`, "new")}
-                  aria-label={`افزودن «${a.label}» در ردیفی تازه`}
-                  className="flex w-full cursor-grab items-center gap-2.5 rounded-xl border border-border bg-background p-2 text-start transition-colors hover:border-primary/50 hover:bg-primary/5 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                    <a.icon className="size-4" />
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-sm font-semibold">{a.label}</span>
-                    <span className="truncate text-xs text-muted-foreground">{a.hint}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
+          {/* side panel: the components, or the settings of what is selected */}
+          <aside aria-labelledby={paletteId} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto" data-guide="event-page-add">
+            {selected && (selectedSection || r) ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setSelected(null)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <ArrowRight aria-hidden className="size-3.5" />
+                    اجزای صفحه
+                  </button>
+                </div>
+                <h3 id={paletteId} className="px-1 text-base font-black">
+                  {selectedSection ? LABEL[selectedSection.type] : `ردیف ${fa(selectedRow + 1)}`}
+                </h3>
+                {selectedSection && at && (
+                  <>
+                    {selectedSection.type !== "header" && (
+                      <div className="flex flex-wrap items-end gap-2 px-1">
+                        <Field label="جای این بخش" className="min-w-40 flex-1">
+                          {(p) => (
+                            <Select {...p} value={`${at.ri}:${at.ci}`} onChange={(e) => place(selectedSection.id, e.target.value === "new" ? "new" : { row: +e.target.value.split(":")[0]!, col: +e.target.value.split(":")[1]! })}>
+                              {spots.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                              <option value="new">ردیف تازه در انتها</option>
+                            </Select>
+                          )}
+                        </Field>
+                        <IconButton label="بالاتر" disabled={at.i === 0} onClick={() => shift(at.ri, at.ci, at.i, -1)}>
+                          <ArrowUp aria-hidden className="size-4" />
+                        </IconButton>
+                        <IconButton label="پایین‌تر" disabled={at.i === at.count - 1} onClick={() => shift(at.ri, at.ci, at.i, 1)}>
+                          <ArrowDown aria-hidden className="size-4" />
+                        </IconButton>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2 px-1">
+                      <Button size="sm" variant="secondary" onClick={() => patch(selectedSection.id, { hidden: !selectedSection.hidden })}>
+                        {selectedSection.hidden ? <Eye aria-hidden className="size-4" /> : <EyeOff aria-hidden className="size-4" />}
+                        {selectedSection.hidden ? "نمایش در سایت" : "پنهان کردن"}
+                      </Button>
+                      {!isBuiltin(selectedSection) && (
+                        <Button size="sm" variant="ghost" onClick={() => remove(selectedSection.id)}>
+                          <Trash2 aria-hidden className="size-4 text-danger" />
+                          حذف بخش
+                        </Button>
+                      )}
+                    </div>
+                    <div className="-mx-3 [&>*]:border-t [&>*]:border-border">
+                      <Editor s={selectedSection} slug={slug} eventId={eventId} dates={dates} files={files} onChange={(p) => patch(selectedSection.id, p)} />
+                    </div>
+                  </>
+                )}
+                {r && (
+                  <div className="flex flex-col gap-4 px-1">
+                    {!isHero(r) && (
+                      <>
+                        <div className="flex flex-col gap-2">
+                          <span className="text-sm font-medium">ستون‌ها</span>
+                          <div role="radiogroup" aria-label="ستون‌های ردیف" className="grid grid-cols-3 gap-2">
+                            {LAYOUTS.map((x) => (
+                              <button
+                                key={x.key}
+                                type="button"
+                                role="radio"
+                                aria-checked={r.layout === x.key}
+                                title={x.label}
+                                onClick={() => setLayout(selectedRow, x.key)}
+                                className={`flex flex-col gap-1.5 rounded-xl border p-2 text-[0.7rem] leading-4 ${r.layout === x.key ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted"}`}
+                              >
+                                <span aria-hidden className="flex h-6 gap-0.5">
+                                  {x.cols.map((w, k) => (
+                                    <span key={k} style={{ flexGrow: w }} className={`rounded-sm ${r.layout === x.key ? "bg-primary/70" : "bg-muted-foreground/30"}`} />
+                                  ))}
+                                </span>
+                                {x.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <Field label="زمینه">
+                          {(p) => (
+                            <Select {...p} value={r.background ?? "none"} onChange={(e) => setRow(selectedRow, { background: e.target.value as RowBackground })}>
+                              {BACKGROUNDS.map((b) => (
+                                <option key={b.key} value={b.key}>
+                                  {b.label}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
+                        </Field>
+                        <Field label="عرض">
+                          {(p) => (
+                            <Select {...p} value={r.width ?? "contained"} onChange={(e) => setRow(selectedRow, { width: e.target.value as "contained" | "full" })}>
+                              <option value="contained">داخل کادر صفحه</option>
+                              <option value="full">تمام‌عرض (لبه تا لبه)</option>
+                            </Select>
+                          )}
+                        </Field>
+                      </>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" disabled={selectedRow === 0} onClick={() => moveRow(selectedRow, -1)}>
+                        <ArrowUp aria-hidden className="size-4" />
+                        بالاتر
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={selectedRow === rows.length - 1} onClick={() => moveRow(selectedRow, 1)}>
+                        <ArrowDown aria-hidden className="size-4" />
+                        پایین‌تر
+                      </Button>
+                      {!isHero(r) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={r.columns.some((c) => c.length)}
+                          title={r.columns.some((c) => c.length) ? "اول بخش‌های این ردیف را جابه‌جا یا حذف کنید" : undefined}
+                          onClick={() => {
+                            removeRow(selectedRow);
+                            setSelected(null);
+                          }}
+                        >
+                          <Trash2 aria-hidden className="size-4 text-danger" />
+                          حذف ردیف
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <h3 id={paletteId} className="px-1 text-sm font-bold">
+                  اجزای صفحه
+                </h3>
+                <p className="px-1 text-xs leading-6 text-muted-foreground">هر جزء را بکشید و در ستون دلخواه رها کنید، یا رویش بزنید تا در ردیفی تازه پایین صفحه اضافه شود.</p>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+                  {ADDABLE.map((a) => (
+                    <li key={a.type}>
+                      <button
+                        type="button"
+                        draggable={!disabled}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", `new:${a.type}`);
+                          e.dataTransfer.effectAllowed = "copy";
+                          setDrag(`new:${a.type}`);
+                        }}
+                        onDragEnd={() => setDrag(null)}
+                        onClick={() => place(`new:${a.type}`, "new")}
+                        aria-label={`افزودن «${a.label}» در ردیفی تازه`}
+                        className="flex h-full w-full cursor-grab flex-col items-start gap-2 rounded-xl border border-border bg-background p-2.5 text-start transition-colors hover:border-primary/50 hover:bg-primary/5 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                          <a.icon className="size-4" />
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-sm font-semibold">{a.label}</span>
+                          <span className="text-[0.7rem] leading-5 text-muted-foreground">{a.hint}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </aside>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -488,23 +606,6 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       </fieldset>
     </div>
   );
-}
-
-/** a short note next to a section's name: how much it holds */
-function Summary({ s }: { s: EventPageSection }) {
-  const note =
-    s.type === "banner" ? (s.fileId ? null : <span className="text-warning">تصویر ندارد</span>)
-    : s.type === "dates" ? (s.rows.length ? `${fa(s.rows.length)} ردیف` : "بدون ردیف")
-    : s.type === "people" ? (s.items.length ? `${fa(s.items.length)} نفر` : "بدون نفر")
-    : s.type === "text" ? s.title?.trim() || (s.html ? "بدون عنوان" : "خالی")
-    : s.type === "announcements" ? (s.items.length ? `${fa(s.items.length)} اطلاعیه` : "بدون اطلاعیه")
-    : s.type === "downloads" ? (s.items.length ? `${fa(s.items.length)} فایل` : "بدون فایل")
-    : s.type === "sponsors" ? (s.items.length ? `${fa(s.items.length)} حامی` : "بدون حامی")
-    : s.type === "stats" ? `${fa(s.items.length)} عدد`
-    : s.type === "links" ? `${fa(s.items.length)} پیوند`
-    : s.type === "cta" ? s.title.trim() || <span className="text-warning">بدون عنوان</span>
-    : null;
-  return note ? <span className="ms-2 text-xs font-normal text-muted-foreground">{note}</span> : null;
 }
 
 function Editor(props: { s: EventPageSection; slug: string; eventId: string; dates: EventDates; files: FileMeta; onChange: (p: Partial<EventPageSection>) => void }) {
