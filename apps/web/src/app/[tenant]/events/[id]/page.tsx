@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CheckCircle2, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -87,15 +87,16 @@ export default function EventPage() {
           details: () => <Facts e={e} />,
           description: () => e.descriptionHtml && <About html={e.descriptionHtml} />,
           registration: () => (
-            <aside id="register" aria-labelledby="reg" data-guide="event-register" className="relative h-fit scroll-mt-36 rounded-[2rem] bg-card ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_40px_70px_-45px_rgb(15_23_42/0.55)]">
-            {/* a ticket: the price stub, a perforated tear line, the form below */}
-            <div className="hero-band relative isolate overflow-hidden rounded-t-[2rem] px-7 pt-6 pb-7 text-white">
+            <aside id="register" aria-labelledby="reg" data-guide="event-register" className="relative h-fit scroll-mt-36 drop-shadow-[0_28px_36px_rgb(15_23_42/0.13)]">
+            {/* a ticket: the price stub and the form, with round bites cut out where they tear apart */}
+            <div style={NOTCH.bottom} className="hero-band relative isolate overflow-hidden rounded-t-[2rem] px-7 pt-6 pb-8 text-white">
               <span aria-hidden className="aurora aurora-2 -top-16 -end-10 size-48 opacity-60" />
               <h2 id="reg" className="flex items-center justify-between text-sm font-semibold text-white/70">
                 بلیت ثبت‌نام
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/85">{e.registration.open ? "باز" : "بسته"}</span>
               </h2>
-              <p className="mt-2 text-4xl font-black tracking-tight tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+              <p className="mt-2 text-[2.6rem] leading-tight font-black tracking-tight tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+              {!e.feeAmount && <p className="mt-1 text-sm text-white/65">شرکت در این رویداد هزینه‌ای ندارد</p>}
               {e.capacity && (
                 <div className="mt-4">
                   <p className="flex justify-between text-xs text-white/75">
@@ -109,13 +110,14 @@ export default function EventPage() {
                   </span>
                 </div>
               )}
-              {e.registrationDeadline && <p className="mt-3 text-xs text-white/75">مهلت ثبت‌نام: <span className="tabular">{fmtDateTime(e.registrationDeadline)}</span></p>}
+              {e.registrationDeadline && (
+                <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs text-white/85 ring-1 ring-white/10">
+                  <Clock aria-hidden className="size-3.5 text-gold-bright" />
+                  مهلت ثبت‌نام: <span className="tabular">{fmtDateTime(e.registrationDeadline)}</span>
+                </p>
+              )}
             </div>
-            <div aria-hidden className="relative h-0 border-t-2 border-dashed border-border/80">
-              <span className="absolute -top-3.5 -start-3.5 size-7 rounded-full bg-background" />
-              <span className="absolute -top-3.5 -end-3.5 size-7 rounded-full bg-background" />
-            </div>
-            <div className="p-7">
+            <div style={NOTCH.top} className="relative rounded-b-[2rem] border border-t-0 border-border/60 bg-card p-7 before:absolute before:inset-x-7 before:top-0 before:border-t-2 before:border-dashed before:border-border">
             {e.mine && e.mine.status !== "cancelled" ? (
               <div className="flex flex-col gap-3">
                 <p className="flex items-center gap-2 font-semibold">
@@ -166,17 +168,21 @@ export default function EventPage() {
             )}
             {error && e.mine && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
             {e.callForPapers && (
-              <section id="call" aria-labelledby="cfp" data-guide="event-cfp" className="mt-6 scroll-mt-36 border-t border-border pt-6">
-                <h2 id="cfp" className="flex items-center gap-2 text-lg font-bold">
-                  <FileText aria-hidden className="size-5 text-primary" />
-                  فراخوان مقاله
-                </h2>
-                <p className="mt-2 text-sm leading-7 text-muted-foreground">
-                  داوری {e.callForPapers.reviewMode ? REVIEW_MODE[e.callForPapers.reviewMode].label : ""}
-                  {e.callForPapers.deadline && <> · مهلت ارسال {fmtDateTime(e.callForPapers.deadline)}</>}
-                </p>
+              <section id="call" aria-labelledby="cfp" data-guide="event-cfp" className="mt-7 scroll-mt-36 rounded-[1.5rem] bg-muted/50 p-5 ring-1 ring-border/60">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary to-[#7b5cff] text-white shadow-[0_10px_20px_-10px] shadow-primary">
+                    <FileText className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 id="cfp" className="leading-7 font-black">فراخوان مقاله</h2>
+                    <p className="text-xs leading-6 text-muted-foreground tabular">
+                      {e.callForPapers.deadline ? `مهلت ارسال: ${fmtDateTime(e.callForPapers.deadline)}` : "ارسال مقاله از طریق سامانه"}
+                    </p>
+                  </div>
+                </div>
+                {e.callForPapers.reviewMode && <p className="mt-3 text-sm text-muted-foreground">داوری {REVIEW_MODE[e.callForPapers.reviewMode].label}</p>}
                 {e.callForPapers.flow && (
-                  <ol aria-label="مراحل مقاله" className="mt-2 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
+                  <ol aria-label="مراحل مقاله" className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-foreground/80 [&>li+li]:before:me-1.5 [&>li+li]:before:text-muted-foreground [&>li+li]:before:content-['←']">
                     {[
                       ...(e.callForPapers.flow.screening ? ["بررسی اولیه"] : []),
                       "داوری",
@@ -185,7 +191,9 @@ export default function EventPage() {
                       ...(e.callForPapers.flow.fee.enabled ? [`هزینه ${fmtRial(e.callForPapers.flow.fee.amount)}`] : []),
                       ...(e.callForPapers.flow.autoRegister ? ["ثبت‌نام خودکار در رویداد"] : []),
                     ].map((x) => (
-                      <li key={x} className="rounded-full bg-muted px-2.5 py-1">{x}</li>
+                      <li key={x} className="flex items-center">
+                        <span className="rounded-full bg-card px-2.5 py-1 ring-1 ring-border/70">{x}</span>
+                      </li>
                     ))}
                   </ol>
                 )}
@@ -326,3 +334,10 @@ export default function EventPage() {
 const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);
 /** blocks drawn in the shared section frame (they take the heading, eyebrow and intro themselves) */
 const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"]);
+
+/** ticket notches: each half of a piece masks one round bite out of a corner (top or bottom edge) */
+const notchMask = (edge: "0" | "100%") => `radial-gradient(circle at 0 ${edge}, transparent 14px, #000 14.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% ${edge}, transparent 14px, #000 14.5px) right / 51% 100% no-repeat`;
+const NOTCH = {
+  top: { mask: notchMask("0"), WebkitMask: notchMask("0") },
+  bottom: { mask: notchMask("100%"), WebkitMask: notchMask("100%") },
+} as const;
