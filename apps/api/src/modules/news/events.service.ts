@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
-import { eventRegistrations, events, feeSchedules, fileObjects, memberships, tenants, users, type EventStatus, type RegistrationRule, type RegistrationStatus } from '../../database/schema.js';
+import { eventRegistrations, events, feeSchedules, fileObjects, type PaperFlow, memberships, tenants, users, type EventStatus, type RegistrationRule, type RegistrationStatus } from '../../database/schema.js';
 import { AclService } from '../acl/acl.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
@@ -13,6 +13,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { formFieldSchema } from '../workflow/definition.js';
 import { validateForm } from '../workflow/forms.js';
 import { pgArray } from './audience.js';
+import { cleanPage, normalizePage, pageFileIds, pageSchema } from './event-page.js';
 import { cleanHtml } from './html.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -23,9 +24,20 @@ const HOLDING: RegistrationStatus[] = [...ACTIVE, 'awaiting_payment'];
 const PAY_WINDOW_MS = 48 * 3_600_000;
 const formSchema = z.array(formFieldSchema).max(20);
 /** who may submit to a call for papers: members of the organising university, by unit or role */
+const flowSchema = z
+  .object({
+    screening: z.boolean().default(true),
+    finalVersion: z.object({ enabled: z.boolean(), days: z.number().int().min(1).max(90).default(14) }).default({ enabled: false, days: 14 }),
+    fee: z.object({ enabled: z.boolean(), amount: z.number().int().min(1000).max(100_000_000_000).nullable().default(null) }).default({ enabled: false, amount: null }),
+    presentation: z.boolean().default(false),
+    autoRegister: z.boolean().default(false),
+  })
+  .strict()
+  .refine((f) => !f.fee.enabled || !!f.fee.amount, { message: 'fee amount required', path: ['fee', 'amount'] });
 const paperRuleSchema = z
   .object({
     members: z.boolean().optional(),
+    anyone: z.boolean().optional(),
     roles: z.array(z.string().max(60)).max(20).optional(),
     units: z.array(z.object({ id: z.string().uuid(), tree: z.boolean().optional() })).max(20).optional(),
   })
@@ -65,6 +77,8 @@ export interface EventInput {
   paperTrackId?: string | null;
   paperDeadline?: string | null;
   paperRule?: RegistrationRule | null;
+  paperFlow?: PaperFlow | null;
+  page?: unknown;
 }
 
 const code = () => randomBytes(5).toString('base64url').toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 8);
@@ -158,10 +172,14 @@ export class EventsService implements OnModuleInit {
     if (form && !form.success) throw new AppError('VALIDATION_FAILED', { field: 'form' });
     if (input.startsAt && input.endsAt && new Date(input.endsAt) < new Date(input.startsAt)) throw new AppError('VALIDATION_FAILED', { field: 'endsAt' });
     const paperRule = input.paperRule ? paperRuleSchema.safeParse(input.paperRule) : null;
+    const paperFlow = input.paperFlow ? flowSchema.safeParse(input.paperFlow) : null;
+    if (paperFlow && !paperFlow.success) throw new AppError('VALIDATION_FAILED', { field: 'paperFlow' });
     if (paperRule && !paperRule.success) throw new AppError('VALIDATION_FAILED', { field: 'paperRule' });
     const parsedRule = input.registrationRule ? ruleSchema.safeParse(input.registrationRule) : null;
     if (parsedRule && !parsedRule.success) throw new AppError('VALIDATION_FAILED', { field: 'registrationRule' });
     const rule = parsedRule?.data;
+    const page = input.page !== undefined && input.page !== null ? pageSchema.safeParse(input.page) : null;
+    if (page && !page.success) throw new AppError('VALIDATION_FAILED', { field: 'page' });
     if (rule && !Object.values(rule).some((v) => (Array.isArray(v) ? v.length : !!v))) throw new AppError('VALIDATION_FAILED', { field: 'registrationRule' });
     return {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
@@ -188,6 +206,8 @@ export class EventsService implements OnModuleInit {
       ...(input.paperTrackId !== undefined ? { paperTrackId: input.paperTrackId } : {}),
       ...(input.paperDeadline !== undefined ? { paperDeadline: input.paperDeadline ? new Date(input.paperDeadline) : null } : {}),
       ...(input.paperRule !== undefined ? { paperRule: paperRule?.data ?? null } : {}),
+      ...(input.paperFlow !== undefined ? { paperFlow: paperFlow?.data ?? null } : {}),
+      ...(input.page !== undefined ? { page: page ? normalizePage(cleanPage(page.data)) : null } : {}),
     };
   }
 
@@ -199,11 +219,25 @@ export class EventsService implements OnModuleInit {
     const f = this.fields(input);
     const [e] = await this.db.run(async (tx) => {
       await this.checkTrack(tx, input.paperTrackId);
+      await this.assertPageFiles(tx, ctx.tenant!.id, f.page);
       const rows = await tx
         .insert(events)
-        .values({ tenantId: ctx.tenant!.id, title: f.title!, startsAt: f.startsAt!, endsAt: f.endsAt!, visibility: f.visibility!, registrationRule: f.registrationRule!, ...f, createdBy: ctx.userId })
+        .values({
+          tenantId: ctx.tenant!.id,
+          title: f.title!,
+          startsAt: f.startsAt!,
+          endsAt: f.endsAt!,
+          visibility: f.visibility!,
+          registrationRule: f.registrationRule!,
+          ...f,
+          // a call for papers waits for the university admin's approval
+          paperCallStatus: input.paperTrackId ? 'pending' : 'none',
+          createdBy: ctx.userId,
+        })
         .returning();
       await this.syncFee(tx, rows[0]!, input.feeAmount);
+      await this.syncPaperFee(tx, rows[0]!);
+      if (input.paperTrackId) await this.outbox.emit('event.call.pending', { eventId: rows[0]!.id }, `event.call.pending:${rows[0]!.id}:${Date.now()}`, ctx.tenant!.id, tx);
       return rows;
     });
     await this.audit.record({ action: 'event.created', targetType: 'event', targetId: e!.id, after: { title: e!.title } });
@@ -223,10 +257,106 @@ export class EventsService implements OnModuleInit {
       if (input.organizerUnitId !== undefined && input.organizerUnitId !== e.organizerUnitId) await this.assertManage(input.organizerUnitId ?? null);
       if (e.status === 'cancelled' || e.status === 'held') throw new AppError('INVALID_STATE_TRANSITION');
       if (input.paperTrackId !== undefined && input.paperTrackId !== e.paperTrackId) await this.checkTrack(tx, input.paperTrackId);
-      const [u] = await tx.update(events).set({ ...this.fields(input), updatedAt: new Date() }).where(eq(events.id, id)).returning();
+      const f = this.fields(input);
+      await this.assertPageFiles(tx, e.tenantId, f.page);
+      const callStatus = await this.nextCallStatus(tx, e, f);
+      const [u] = await tx
+        .update(events)
+        .set({ ...f, ...(callStatus ? { paperCallStatus: callStatus, ...(callStatus === 'pending' || callStatus === 'none' ? { paperCallNote: null, paperCallDecidedBy: null, paperCallDecidedAt: null } : {}) } : {}), updatedAt: new Date() })
+        .where(eq(events.id, id))
+        .returning();
       await this.syncFee(tx, u!, input.feeAmount);
+      await this.syncPaperFee(tx, u!);
+      if (callStatus === 'pending') await this.outbox.emit('event.call.pending', { eventId: id }, `event.call.pending:${id}:${Date.now()}`, e.tenantId, tx);
       return u!;
     });
+  }
+
+  /** Page images must be this university's public (non-confidential) uploads. */
+  private async assertPageFiles(tx: Executor, tenantId: string, page: EventInput['page'] | null | undefined) {
+    const ids = [...new Set(pageFileIds(page as Parameters<typeof pageFileIds>[0]))];
+    if (!ids.length) return;
+    const rows = await tx.select({ id: fileObjects.id }).from(fileObjects).where(and(inArray(fileObjects.id, ids), eq(fileObjects.tenantId, tenantId), eq(fileObjects.isConfidential, false)));
+    if (rows.length !== ids.length) throw new AppError('VALIDATION_FAILED', { field: 'page' });
+  }
+
+  /**
+   * Call-for-papers status after an edit. Changing the track, rule or flow sends the call back to
+   * the approver; once papers exist those are locked (the deadline may still move).
+   */
+  private async nextCallStatus(tx: Executor, e: EventRow, f: Partial<EventRow>): Promise<EventRow['paperCallStatus'] | null> {
+    if (f.paperTrackId === null) {
+      if (e.paperTrackId && (await this.paperCount(tx, e.id))) throw new AppError('CALL_FOR_PAPERS_LOCKED');
+      return 'none';
+    }
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const changed =
+      (f.paperTrackId !== undefined && f.paperTrackId !== e.paperTrackId) ||
+      (f.paperRule !== undefined && !same(f.paperRule, e.paperRule)) ||
+      (f.paperFlow !== undefined && !same(f.paperFlow, e.paperFlow));
+    if (!changed) return null;
+    if (await this.paperCount(tx, e.id)) throw new AppError('CALL_FOR_PAPERS_LOCKED');
+    return (f.paperTrackId ?? e.paperTrackId) ? 'pending' : 'none';
+  }
+
+  private async paperCount(tx: Executor, eventId: string) {
+    const [{ n }] = (await tx.execute<{ n: number }>(sql`select count(*)::int as n from papers where event_id = ${eventId} and status <> 'draft'`)).rows as [{ n: number }];
+    return n;
+  }
+
+  /** The paper fee of a call is the versioned tariff `paper:<event id>` (PAY-10). */
+  private async syncPaperFee(tx: Executor, e: EventRow) {
+    const amount = e.paperFlow?.fee.enabled ? e.paperFlow.fee.amount : null;
+    if (!amount) return;
+    const key = `paper:${e.id}`;
+    const current = await this.payments.currentFee(tx, key);
+    if (current?.amount === amount) return;
+    const [{ v }] = (await tx.execute<{ v: number }>(sql`select coalesce(max(version), 0)::int + 1 as v from fee_schedules where service_key = ${key}`)).rows as [{ v: number }];
+    await tx.insert(feeSchedules).values({ tenantId: e.tenantId, serviceKey: key, title: `هزینه مقاله «${e.title}»`, amount, version: v, createdBy: requestContext.get().userId });
+  }
+
+  /** The university admin approves or rejects a proposed call for papers. */
+  async decideCall(id: string, approve: boolean, note?: string) {
+    await this.acl.assert('event.approve_call');
+    const ctx = requestContext.get();
+    const e = await this.db.run(async (tx) => {
+      const e = await this.load(tx, id);
+      if (e.paperCallStatus !== 'pending') throw new AppError('INVALID_STATE_TRANSITION', { from: e.paperCallStatus });
+      const [u] = await tx
+        .update(events)
+        .set({ paperCallStatus: approve ? 'approved' : 'rejected', paperCallNote: note?.trim() || null, paperCallDecidedBy: ctx.userId, paperCallDecidedAt: new Date(), updatedAt: new Date() })
+        .where(eq(events.id, id))
+        .returning();
+      await this.outbox.emit('event.call.decided', { eventId: id, approved: approve }, `event.call.decided:${id}:${Date.now()}`, e.tenantId, tx);
+      return u!;
+    });
+    await this.audit.record({ action: approve ? 'event.call.approved' : 'event.call.rejected', targetType: 'event', targetId: id, reason: note });
+    return e;
+  }
+
+  /** The organiser sends a rejected call back for approval (after fixing what the note asked). */
+  async resubmitCall(id: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, id);
+      await this.assertManage(e.organizerUnitId);
+      if (e.paperCallStatus !== 'rejected' || !e.paperTrackId) throw new AppError('INVALID_STATE_TRANSITION', { from: e.paperCallStatus });
+      const [u] = await tx.update(events).set({ paperCallStatus: 'pending', updatedAt: new Date() }).where(eq(events.id, id)).returning();
+      await this.outbox.emit('event.call.pending', { eventId: id }, `event.call.pending:${id}:${Date.now()}`, e.tenantId, tx);
+      return u!;
+    });
+  }
+
+  /** Calls waiting for approval (approvers' queue). */
+  async pendingCalls() {
+    await this.acl.assert('event.approve_call');
+    return this.db.run(async (tx) =>
+      (
+        await tx.execute(sql`
+          select e.id, e.title, e.starts_at, e.paper_deadline, e.paper_flow, e.paper_rule, t.name_fa as track_name, t.review_mode, u.full_name as organizer_name, ou.name_fa as unit_name, e.updated_at
+          from events e left join paper_tracks t on t.id = e.paper_track_id left join users u on u.id = e.created_by left join org_units ou on ou.id = e.organizer_unit_id
+          where e.paper_call_status = 'pending' order by e.updated_at asc`)
+      ).rows,
+    );
   }
 
   /** EVT-08 status moves; cancelling tells every active registrant. */
@@ -270,7 +400,7 @@ export class EventsService implements OnModuleInit {
         await tx.execute<{ status: RegistrationStatus; n: number }>(sql`select status, count(*)::int as n from event_registrations where event_id = ${id} group by status`)
       ).rows;
       const [{ papers }] = (await tx.execute<{ papers: number }>(sql`select count(*)::int as papers from papers where event_id = ${id} and status <> 'draft'`)).rows as [{ papers: number }];
-      return { ...e, counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
+      return { ...e, page: normalizePage(e.page), pageFiles: await this.pageFileMeta(e.page), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), submittedPapers: papers };
     });
   }
 
@@ -357,7 +487,7 @@ export class EventsService implements OnModuleInit {
     const rows = (
       await this.db.sys.execute<EventRow & Record<string, unknown>>(sql`
         select e.id, e.tenant_id, e.title, e.category, e.organizer, e.starts_at, e.ends_at, e.location, e.online_url, e.cover_file_id,
-               e.status, e.visibility, e.capacity, e.registration_deadline, e.fee_amount, (e.paper_track_id is not null and (e.paper_deadline is null or e.paper_deadline > now())) as call_open, t.name_fa as tenant_name, t.slug as tenant_slug,
+               e.status, e.visibility, e.capacity, e.registration_deadline, e.fee_amount, (e.paper_track_id is not null and e.paper_call_status = 'approved' and (e.paper_deadline is null or e.paper_deadline > now())) as call_open, t.name_fa as tenant_name, t.slug as tenant_slug,
                (select count(*)::int from event_registrations r where r.event_id = e.id and r.status in ('registered', 'pending', 'approved', 'awaiting_payment')) as taken
         from events e join tenants t on t.id = e.tenant_id and t.status = 'active'
         where e.status <> 'draft'
@@ -398,6 +528,28 @@ export class EventsService implements OnModuleInit {
     return e!;
   }
 
+  /** Type and size of the page's downloadable files, so visitors know what they are fetching. */
+  private async pageFileMeta(page: EventRow['page']) {
+    const ids = (page?.sections ?? []).flatMap((s) => (s.type === 'downloads' ? s.items.map((d) => d.fileId) : []));
+    if (!ids.length) return {};
+    const rows = await this.db.sys
+      .select({ id: fileObjects.id, mimeType: fileObjects.mimeType, sizeBytes: fileObjects.sizeBytes })
+      .from(fileObjects)
+      .where(inArray(fileObjects.id, [...new Set(ids)]));
+    return Object.fromEntries(rows.map((r) => [r.id, { mimeType: r.mimeType, sizeBytes: r.sizeBytes }]));
+  }
+
+  /** An image the visible event's page shows (banner, …) — never any other file. */
+  async pageFile(viewerTenantSlug: string, eventId: string, fileId: string) {
+    const [t] = await this.db.sys.select({ id: tenants.id, status: tenants.status }).from(tenants).where(eq(tenants.slug, viewerTenantSlug)).limit(1);
+    if (!t || t.status !== 'active') throw new AppError('NOT_FOUND');
+    const e = await this.visibleEvent(eventId, t.id);
+    if (!pageFileIds(e.page).includes(fileId)) throw new AppError('NOT_FOUND');
+    const [f] = await this.db.sys.select().from(fileObjects).where(eq(fileObjects.id, fileId)).limit(1);
+    if (!f || f.tenantId !== e.tenantId || f.isConfidential || (f.scanStatus !== 'clean' && f.scanStatus !== 'skipped')) throw new AppError('NOT_FOUND');
+    return f;
+  }
+
   /** Cover image of a visible event (non-confidential, scanned). */
   async coverFile(viewerTenantSlug: string, eventId: string) {
     const [t] = await this.db.sys.select({ id: tenants.id, status: tenants.status }).from(tenants).where(eq(tenants.slug, viewerTenantSlug)).limit(1);
@@ -411,15 +563,19 @@ export class EventsService implements OnModuleInit {
 
   /**
    * EVT-11 for the event page: the call's track, deadline and whether this viewer may submit.
-   * Papers live in the organising university, so only its own members can submit.
+   * Papers live in the organising university: its own members can submit, and when the call is open
+   * to everyone, anyone signed in on that university's site (they become an outside author).
    */
   private async callInfo(e: EventRow, userId: string | null) {
     if (!e.paperTrackId) return null;
     const [track] = (await this.db.sys.execute<{ name_fa: string; review_mode: string }>(sql`select name_fa, review_mode from paper_tracks where id = ${e.paperTrackId}`)).rows;
+    if (e.paperCallStatus !== 'approved') return null;
     const open = ['published', 'registration_open', 'registration_closed'].includes(e.status) && (!e.paperDeadline || e.paperDeadline > new Date());
     const sameTenant = requestContext.get().tenant!.id === e.tenantId;
-    const check = userId && sameTenant ? await this.eligible({ ...e, registrationRule: e.paperRule ?? { members: true } }, userId) : null;
-    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, eligible: !!check?.ok && !!check.membershipId, ownMembersOnly: !sameTenant };
+    const openToAll = !!e.paperRule?.anyone;
+    const check = userId && sameTenant && !openToAll ? await this.eligible({ ...e, registrationRule: e.paperRule ?? { members: true } }, userId) : null;
+    const eligible = openToAll ? !!userId && sameTenant : !!check?.ok && !!check.membershipId;
+    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, eligible, ownMembersOnly: !sameTenant && !openToAll, openToAll, flow: e.paperFlow };
   }
 
   /** EVT-03: may this signed-in user register? Evaluated against the organising tenant. */
@@ -479,6 +635,8 @@ export class EventsService implements OnModuleInit {
       location: e.location,
       onlineUrl: mine && ACTIVE.includes(mine.status) ? e.onlineUrl : e.onlineUrl ? 'registered-only' : null,
       coverFileId: e.coverFileId,
+      page: normalizePage(e.page),
+      pageFiles: await this.pageFileMeta(e.page),
       status: e.status,
       capacity: e.capacity,
       taken,

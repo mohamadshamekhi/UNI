@@ -2,13 +2,14 @@ import { Module, OnApplicationBootstrap, OnModuleDestroy, Logger } from '@nestjs
 import { AclModule } from '../acl/acl.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { PaymentsModule } from '../payments/payments.module.js';
 import { GuestGuard, GuestsService } from './guests.service.js';
 import { GuestReviewController, PapersController } from './papers.controller.js';
 import { PapersService } from './papers.service.js';
 import { PaperViews } from './papers.views.js';
 
 @Module({
-  imports: [AclModule, FilesModule, IdentityModule],
+  imports: [AclModule, FilesModule, IdentityModule, PaymentsModule],
   providers: [PapersService, PaperViews, GuestsService, GuestGuard],
   controllers: [PapersController, GuestReviewController],
   exports: [PapersService],

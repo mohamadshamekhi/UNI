@@ -15,14 +15,18 @@ import { Checkbox, Field, Input, Select } from "@uni/shared/ui/field";
 import { Card, PageHeader, Table, Td, Th } from "@uni/shared/ui/layout";
 import { EmptyState, QueryView } from "@uni/shared/ui/states";
 import { useToast } from "@uni/shared/ui/toast";
-import type { EventStatus, EventVisibility, FormFieldDef, PaperTrack, RegistrationRule, RegistrationStatus, Role } from "@uni/shared/types";
+import type { EventPage, EventStatus, EventVisibility, FormFieldDef, PaperTrack, RegistrationRule, RegistrationStatus, Role } from "@uni/shared/types";
 import { DateTimeInput } from "@/components/news/date-time";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 import { FormBuilder } from "@/components/workflow/step-editor";
-import { useSlug, useUnits } from "@/lib/hooks";
+import { useCan, useSlug, useUnits } from "@/lib/hooks";
+import { PageBuilder } from "@/components/events/page-builder";
+import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/components/events/paper-call";
 
 interface EventRow {
+  page?: EventPage;
+  pageFiles?: Record<string, { mimeType: string; sizeBytes: number }>;
   id: string;
   title: string;
   descriptionHtml: string | null;
@@ -48,6 +52,9 @@ interface EventRow {
   paperTrackId: string | null;
   paperDeadline: string | null;
   paperRule: RegistrationRule | null;
+  paperFlow: PaperFlow | null;
+  paperCallStatus?: "none" | "pending" | "approved" | "rejected";
+  paperCallNote?: string | null;
   submittedPapers?: number;
   counts: Partial<Record<RegistrationStatus, number>>;
 }
@@ -93,6 +100,7 @@ const blank = (): Omit<EventRow, "id" | "status" | "counts"> => {
     paperTrackId: null,
     paperDeadline: null,
     paperRule: null,
+    paperFlow: null,
   };
 };
 
@@ -127,7 +135,7 @@ function EventEditor({ event }: { event?: EventRow }) {
   const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }), retry: false });
   const partners = useQuery({ queryKey: ["event-partners", slug], queryFn: () => api<{ id: string; nameFa: string }[]>("/v1/admin/event-partner-tenants", { tenant: slug }) });
   const [v, setV] = useState(() => (event ? { ...blank(), ...event, descriptionHtml: event.descriptionHtml ?? "", category: event.category ?? "", organizer: event.organizer ?? "", location: event.location ?? "", onlineUrl: event.onlineUrl ?? "" } : blank()));
-  const [tab, setTab] = useState<"details" | "registrations">("details");
+  const [tab, setTab] = useState<"details" | "registrations" | "page">("details");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -165,6 +173,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       paperTrackId: v.paperTrackId,
       paperDeadline: v.paperTrackId ? v.paperDeadline : null,
       paperRule: v.paperTrackId ? v.paperRule : null,
+      paperFlow: v.paperTrackId ? (v.paperFlow ?? DEFAULT_FLOW) : null,
     };
     try {
       if (!event) {
@@ -207,7 +216,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       {event && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           {(NEXT[event.status] ?? []).map((n) => (
-            <Button key={n.to} variant={n.to === "registration_open" ? "primary" : "secondary"} onClick={() => void move(n.to).catch((e) => toast(errorMessage(e)))}>
+            <Button key={n.to} data-guide={n.to === "registration_open" ? "event-publish" : undefined} variant={n.to === "registration_open" ? "primary" : "secondary"} onClick={() => void move(n.to).catch((e) => toast(errorMessage(e)))}>
               {n.label}
             </Button>
           ))}
@@ -216,10 +225,10 @@ function EventEditor({ event }: { event?: EventRow }) {
               لغو رویداد
             </Button>
           )}
-          <div role="tablist" aria-label="بخش‌ها" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
-            {(["details", "registrations"] as const).map((t) => (
-              <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
-                {t === "details" ? "مشخصات" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
+          <div role="tablist" aria-label="بخش‌ها" data-guide="event-tabs" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
+            {(["details", "page", "registrations"] as const).map((t) => (
+              <button key={t} role="tab" type="button" data-guide={t === "page" ? "event-page-tab" : undefined} aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
+                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
               </button>
             ))}
           </div>
@@ -228,9 +237,11 @@ function EventEditor({ event }: { event?: EventRow }) {
 
       {tab === "registrations" && event ? (
         <Registrations event={event} />
+      ) : tab === "page" && event ? (
+        <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} files={event.pageFiles} dates={{ startsAt: event.startsAt, paperDeadline: event.paperDeadline, registrationDeadline: event.registrationDeadline }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
       ) : (
         <fieldset disabled={!!closed} className="grid gap-5 xl:grid-cols-2">
-          <Card title="اطلاعات رویداد" className="xl:col-span-2">
+          <Card title="اطلاعات رویداد" className="xl:col-span-2" guide="event-details">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="عنوان" required className="sm:col-span-2">{(p) => <Input {...p} value={v.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} />}</Field>
               <Field label="دسته‌بندی">{(p) => <Input {...p} value={v.category ?? ""} maxLength={60} placeholder="همایش، کارگاه، نشست…" onChange={(e) => set({ category: e.target.value })} />}</Field>
@@ -282,7 +293,7 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="چه کسانی رویداد را می‌بینند؟">
+          <Card title="چه کسانی رویداد را می‌بینند؟" guide="event-visibility">
             <div className="flex flex-col gap-3">
               {(Object.keys(EVENT_VISIBILITY) as EventVisibility[]).map((k) => (
                 <label key={k} className="flex cursor-pointer items-center gap-2.5 text-sm">
@@ -306,7 +317,7 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="چه کسانی می‌توانند ثبت‌نام کنند؟">
+          <Card title="چه کسانی می‌توانند ثبت‌نام کنند؟" guide="event-registration">
             <div className="flex flex-col gap-3">
               <Select aria-label="قاعده ثبت‌نام" value={ruleKind} onChange={(e) => setRuleKind(e.target.value as RuleKind)}>
                 <option value="members">همه اعضای این دانشگاه</option>
@@ -358,7 +369,9 @@ function EventEditor({ event }: { event?: EventRow }) {
             </div>
           </Card>
 
-          <Card title="فراخوان مقاله" className="xl:col-span-2">
+          <Card title="فراخوان مقاله" className="xl:col-span-2" guide="event-cfp">
+            {event?.paperTrackId && <CallStatus event={event} />}
+            {!!event?.submittedPapers && <p className="mb-4 text-sm text-muted-foreground">برای این فراخوان مقاله ارسال شده است؛ روند، شرایط و مراحل قفل‌اند و فقط مهلت قابل تغییر است.</p>}
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="روند داوری مقاله‌ها" hint="خالی یعنی این رویداد مقاله نمی‌پذیرد. حالت داوری از همین روند می‌آید.">
                 {(p) => (
@@ -373,14 +386,25 @@ function EventEditor({ event }: { event?: EventRow }) {
               {v.paperTrackId && (
                 <>
                   <Field label="مهلت ارسال مقاله">{(p) => <DateTimeInput id={p.id} value={v.paperDeadline} onChange={(x) => set({ paperDeadline: x })} />}</Field>
-                  <Field label="چه کسانی مقاله بفرستند؟" hint="مقاله‌ها در همین دانشگاه داوری می‌شوند؛ فقط اعضای آن می‌توانند بفرستند.">
+                  <Field
+                    label="چه کسانی مقاله بفرستند؟"
+                    hint={
+                      v.paperRule?.anyone
+                        ? "هر کسی با یک حساب کاربری؛ افراد بیرون از دانشگاه با شماره موبایل حساب می‌سازند و «نویسنده مهمان» می‌شوند، بی‌آن‌که عضو دانشگاه شوند."
+                        : "مقاله‌ها در همین دانشگاه داوری می‌شوند؛ فقط اعضای آن می‌توانند بفرستند."
+                    }
+                  >
                     {(p) => (
                       <Select
                         {...p}
-                        value={v.paperRule?.units?.length ? "units" : v.paperRule?.roles?.length ? "roles" : "members"}
-                        onChange={(e) => set({ paperRule: e.target.value === "members" ? null : e.target.value === "units" ? { units: v.organizerUnitId ? [{ id: v.organizerUnitId, tree: true }] : [] } : { roles: [] } })}
+                        value={v.paperRule?.anyone ? "anyone" : v.paperRule?.units ? "units" : v.paperRule?.roles ? "roles" : "members"}
+                        onChange={(e) => {
+                          const k = e.target.value;
+                          set({ paperRule: k === "members" ? null : k === "anyone" ? { anyone: true } : k === "units" ? { units: v.organizerUnitId ? [{ id: v.organizerUnitId, tree: true }] : [] } : { roles: [] } });
+                        }}
                       >
                         <option value="members">همه اعضای دانشگاه</option>
+                        <option value="anyone">همه، حتی افراد بیرون از دانشگاه</option>
                         <option value="units">اعضای واحدهای مشخص</option>
                         <option value="roles">دارندگان نقش‌های مشخص</option>
                       </Select>
@@ -409,8 +433,12 @@ function EventEditor({ event }: { event?: EventRow }) {
                 })}
               </div>
             )}
+            {v.paperTrackId && <FlowEditor value={v.paperFlow ?? DEFAULT_FLOW} onChange={(paperFlow) => set({ paperFlow })} />}
+            {v.paperTrackId && event?.paperCallStatus !== "pending" && (
+              <p className="mt-3 text-xs text-muted-foreground">پس از ذخیره، تغییر روند، شرایط یا مراحل فراخوان دوباره برای تأیید مدیر دانشگاه فرستاده می‌شود.</p>
+            )}
             {event?.paperTrackId && (
-              <Link href={`/t/${slug}/papers?event=${event.id}`} className="mt-4 inline-flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted/60">
+              <Link href={`/t/${slug}/papers?event=${event.id}`} data-guide="event-papers" className="mt-4 inline-flex h-10 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted/60">
                 مقاله‌های ارسالی ({fmtNum(event.submittedPapers ?? 0)})
               </Link>
             )}
@@ -422,7 +450,7 @@ function EventEditor({ event }: { event?: EventRow }) {
 
           <div className="flex flex-col gap-2 xl:col-span-2">
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-            {!closed && <Button className="self-start" loading={saving} onClick={() => void save()}>{event ? "ذخیره تغییرات" : "ذخیره پیش‌نویس"}</Button>}
+            {!closed && <Button className="self-start" loading={saving} onClick={() => void save()} data-guide="event-save">{event ? "ذخیره تغییرات" : "ذخیره پیش‌نویس"}</Button>}
           </div>
         </fieldset>
       )}

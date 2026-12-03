@@ -21,9 +21,9 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
 
 const SURFACE = "rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04),0_12px_32px_-20px_rgb(15_23_42/0.18)]";
 
-export function Card({ title, actions, children, className }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, actions, children, className, guide }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string; guide?: string }) {
   return (
-    <section className={clsx(SURFACE, className)} aria-label={title}>
+    <section className={clsx(SURFACE, className)} aria-label={title} data-guide={guide}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-2 border-b border-border px-5 py-3.5">
           {title && <h2 className="text-sm font-bold">{title}</h2>}

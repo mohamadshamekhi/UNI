@@ -34,6 +34,8 @@ export interface TimelineItem {
   key: string;
   title: string;
   at: string;
+  /** `at` is only a calendar day (e.g. paper history cut to the day): show no time. */
+  dateOnly?: boolean;
   tone?: Tone;
   meta?: string | null;
   children?: ReactNode;
@@ -64,7 +66,7 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
             <div className="min-w-0 flex-1 pt-1">
               <p className="text-sm font-semibold">{it.title}</p>
               <p className="mt-0.5 text-xs text-muted-foreground tabular">
-                {fmtDateTime(it.at)}
+                {it.dateOnly ? fmtDate(it.at) : fmtDateTime(it.at)}
                 {it.meta && <> · {it.meta}</>}
               </p>
               {it.children && <div className="mt-2 flex flex-col gap-1.5 text-sm">{it.children}</div>}

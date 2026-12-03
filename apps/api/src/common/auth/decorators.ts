@@ -14,9 +14,14 @@ export interface TenantScopeOptions {
   /**
    * 'active' — caller must hold an active membership (default)
    * 'any'    — authenticated or anonymous caller, tenant must be resolvable and usable
+   * 'author' — signed-in caller whose own papers live here: an active member, an outside author
+   *            (status "author") or an applicant still in review
    */
-  membership?: 'active' | 'any';
+  membership?: 'active' | 'any' | 'author';
 }
+
+/** Who may reach their own papers: members, outside authors, and applicants whose request is open. */
+export const AUTHOR_STATUSES: ReadonlySet<string> = new Set(['active', 'author', 'draft', 'pending_review', 'needs_revision']);
 
 /** Route operates inside one tenant resolved from the X-Tenant header or host (TEN-02). */
 export const TenantScoped = (opts: TenantScopeOptions = {}) =>

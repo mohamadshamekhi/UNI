@@ -1,7 +1,7 @@
 // Shapes returned by apps/api (v1). Keep in sync until the OpenAPI client is generated.
 
 export type TenantStatus = "draft" | "active" | "suspended" | "archived";
-export type MembershipStatus = "draft" | "pending_review" | "needs_revision" | "active" | "rejected" | "suspended" | "ended";
+export type MembershipStatus = "draft" | "pending_review" | "needs_revision" | "active" | "rejected" | "suspended" | "ended" | "author";
 export type MembershipKind = "student" | "faculty" | "staff" | "guest";
 export type ScopeType = "tenant" | "unit" | "unit_tree" | "case";
 
@@ -391,7 +391,7 @@ interface PaperBase {
   lockVersion: number;
   trackName: string;
   /** conference (event) the paper was submitted to (EVT-11) */
-  conference: { id: string; title: string } | null;
+  conference: ConferenceInfo | null;
   coAuthors: { fullName: string; membershipId?: string; affiliation?: string }[];
   conflicts: { membershipIds?: string[]; note?: string };
 }
@@ -520,6 +520,8 @@ export type EventVisibility = "own_tenant" | "selected_tenants" | "public";
 export interface RegistrationRule {
   members?: boolean;
   authenticated?: boolean;
+  /** call for papers only: anyone with an account, members or not */
+  anyone?: boolean;
   roles?: string[];
   units?: { id: string; tree?: boolean }[];
   tenants?: string[];
@@ -544,6 +546,31 @@ export interface EventCard {
   host: { nameFa: string; slug: string } | null;
 }
 
+export type ConferenceStage = "awaiting_final" | "awaiting_payment" | "confirmed";
+export type Presentation = "oral" | "poster" | "print";
+
+export interface PaperFlow {
+  screening: boolean;
+  finalVersion: { enabled: boolean; days: number };
+  fee: { enabled: boolean; amount: number | null };
+  presentation: boolean;
+  autoRegister: boolean;
+}
+
+/** A conference paper's event and its steps after acceptance (EVT-11). */
+export interface ConferenceInfo {
+  id: string;
+  title: string;
+  flow: PaperFlow | null;
+  stage: ConferenceStage | null;
+  presentation: Presentation | null;
+  finalDueAt: string | null;
+  finalSubmittedAt: string | null;
+  finalFile: { id: string; name: string; sizeBytes: number } | null;
+  feeRequestId: string | null;
+  registered: boolean;
+}
+
 export interface CallForPapers {
   open: boolean;
   deadline: string | null;
@@ -552,9 +579,145 @@ export interface CallForPapers {
   eligible: boolean;
   /** papers stay with the organising university: guests from other universities cannot submit */
   ownMembersOnly: boolean;
+  /** anyone with an account may submit (outside authors); signed-out visitors can make one */
+  openToAll?: boolean;
+  flow: PaperFlow | null;
+}
+
+/** Conference page: sections placed in a full-width top, a main column and a side column. */
+export type PageArea = "top" | "main" | "side";
+export type BuiltinSectionType = "header" | "cover" | "details" | "description" | "registration";
+interface PageSectionBase {
+  id: string;
+  /** first layout (three areas); kept so old pages convert to rows */
+  area?: PageArea;
+  hidden?: boolean;
+  /** small line above the heading */
+  eyebrow?: string;
+  /** a sentence or two under the heading */
+  intro?: string;
+  align?: SectionAlign;
+  /** card (framed) or plain (straight on the band) */
+  variant?: SectionVariant;
+}
+export type SectionAlign = "start" | "center";
+export type SectionVariant = "card" | "plain";
+export interface BuiltinPageSection extends PageSectionBase {
+  type: BuiltinSectionType;
+  /** heading shown instead of the block's own */
+  title?: string;
+  /** header (hero) only */
+  subtitle?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  countdown?: boolean;
+  fileId?: string | null;
+}
+export interface BannerPageSection extends PageSectionBase {
+  type: "banner";
+  fileId: string | null;
+  subtitle?: string;
+  /** short/tall: a cropped strip; auto: the picture at its own proportions (posters, sidebar banners) */
+  size?: "short" | "tall" | "auto";
+  /** where a click on the banner goes */
+  link?: string;
+}
+/** key dates table: label + calendar day (YYYY-MM-DD) + optional note such as «تمدید شد» */
+export interface DatesPageSection extends PageSectionBase {
+  type: "dates";
+  title?: string;
+  rows: { label: string; date: string; note?: string }[];
+}
+/** speakers / secretaries: photo, name, role, optional link */
+export interface PeoplePageSection extends PageSectionBase {
+  type: "people";
+  title?: string;
+  items: { name: string; role?: string; fileId: string | null; link?: string }[];
+  /** cards: large portraits; compact: small round photos in a row (committee, secretaries) */
+  style?: "cards" | "compact";
+}
+/** sponsors and indexing services: logo, name (also the logo's alt text), optional link */
+export interface SponsorsPageSection extends PageSectionBase {
+  type: "sponsors";
+  title?: string;
+  items: { name: string; fileId: string | null; link?: string }[];
+}
+/** files to download (paper template, poster…): shown name + uploaded file + optional note */
+export interface DownloadsPageSection extends PageSectionBase {
+  type: "downloads";
+  title?: string;
+  items: { name: string; fileId: string; note?: string }[];
+}
+/** announcements (e.g. «تمدید مهلت ارسال مقاله»): title, day, plain-text body, optional poster */
+export interface AnnouncementsPageSection extends PageSectionBase {
+  type: "announcements";
+  title?: string;
+  items: { title: string; date: string; body?: string; fileId: string | null }[];
+  /** featured: the first one large, the rest listed; feed: every one as a full post with its poster */
+  style?: "featured" | "feed";
+}
+/** free text with the news editor's formatting (topics, the call…); cleaned on save */
+export interface TextPageSection extends PageSectionBase {
+  type: "text";
+  title?: string;
+  html: string;
+}
+/** big numbers: «۱۲۰ مقاله»، «۴۰ سخنران» */
+export interface StatsPageSection extends PageSectionBase {
+  type: "stats";
+  title?: string;
+  items: { value: string; label: string; note?: string }[];
+}
+/** a call to action: heading, a line and one button */
+export interface CtaPageSection extends PageSectionBase {
+  type: "cta";
+  title: string;
+  body?: string;
+  buttonLabel?: string;
+  /** the registration box, the call for papers, or a web address */
+  target: "register" | "call" | "link";
+  link?: string;
+}
+/** a list of links, like a site's side menu (call for papers, author guide, contact…) */
+export interface LinksPageSection extends PageSectionBase {
+  type: "links";
+  title?: string;
+  items: { label: string; url: string }[];
+}
+export type EventPageSection =
+  | LinksPageSection
+  | StatsPageSection
+  | CtaPageSection
+  | TextPageSection
+  | BuiltinPageSection
+  | BannerPageSection
+  | DatesPageSection
+  | PeoplePageSection
+  | SponsorsPageSection
+  | DownloadsPageSection
+  | AnnouncementsPageSection;
+/** column split of a row: "2-1" = two-thirds + one-third (RTL: the wide one on the right) */
+export type RowLayout = "1" | "1-1" | "2-1" | "1-2" | "1-1-1" | "1-2-1";
+export type RowBackground = "none" | "soft" | "brand";
+/** a full-width band of the page: its columns hold section ids, top to bottom */
+export interface PageRow {
+  id: string;
+  layout: RowLayout;
+  background?: RowBackground;
+  /** contained: inside the page width; full: edge to edge */
+  width?: "contained" | "full";
+  columns: string[][];
+}
+export interface EventPage {
+  sections: EventPageSection[];
+  /** always present when read from the API (older pages are converted) */
+  rows?: PageRow[];
 }
 
 export interface EventDetail extends Omit<EventCard, "online" | "callForPapers"> {
+  page: EventPage;
+  /** type and size of the page's downloadable files, by file id */
+  pageFiles?: Record<string, { mimeType: string; sizeBytes: number }>;
   callForPapers: CallForPapers | null;
   descriptionHtml: string | null;
   onlineUrl: string | null;

@@ -2,8 +2,14 @@ import type { NextResponse } from "next/server";
 
 export const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
-export const ACCESS_COOKIE = "uni_at";
-export const REFRESH_COOKIE = "uni_rt";
+/**
+ * Each app names its own session cookies: browsers scope cookies by host, not port, so on one
+ * host (localhost:9001 portal + :9002 backoffice) shared names would make the apps share — and
+ * race to rotate — one session.
+ */
+const PREFIX = process.env.SESSION_COOKIE_PREFIX ?? "uni";
+export const ACCESS_COOKIE = `${PREFIX}_at`;
+export const REFRESH_COOKIE = `${PREFIX}_rt`;
 
 export interface TokenPair {
   accessToken: string;

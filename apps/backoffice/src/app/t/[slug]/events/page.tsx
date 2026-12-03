@@ -33,7 +33,7 @@ export default function EventsAdminPage() {
         title="رویدادها"
         description="نمایش رویداد، شرایط ثبت‌نام و ظرفیت سه تنظیم جدا هستند."
         actions={
-          <Link href={`/t/${slug}/events/new`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover">
+          <Link href={`/t/${slug}/events/new`} data-guide="event-new" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover">
             <Plus aria-hidden className="size-4" />
             رویداد جدید
           </Link>

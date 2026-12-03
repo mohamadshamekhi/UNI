@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   'news.manage': { module: 'news', description: 'مدیریت کانال‌های خبری و منتشرکنندگان' },
   'event.manage': { module: 'events', description: 'مدیریت رویداد' },
   'event.register': { module: 'events', description: 'ثبت‌نام در رویداد' },
+  'event.approve_call': { module: 'events', description: 'تأیید فراخوان مقاله همایش‌ها' },
   'report.view': { module: 'reporting', description: 'مشاهده گزارش‌ها' },
   'audit.view': { module: 'audit', description: 'مشاهده ممیزی سازمان' },
   'payment.view': { module: 'payment', description: 'مشاهده پرداخت‌ها' },

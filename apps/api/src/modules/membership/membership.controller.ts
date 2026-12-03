@@ -27,7 +27,7 @@ import type { MembershipKind, MembershipStatus } from '../../database/schema.js'
 import { MembershipService, REVISABLE_FIELDS, type RevisableField } from './membership.service.js';
 
 const KINDS = ['student', 'faculty', 'staff'] as const;
-const STATUSES: MembershipStatus[] = ['draft', 'pending_review', 'needs_revision', 'active', 'rejected', 'suspended', 'ended'];
+const STATUSES: MembershipStatus[] = ['draft', 'pending_review', 'needs_revision', 'active', 'rejected', 'suspended', 'ended', 'author'];
 
 class ApplicationBody {
   @IsIn(KINDS) kind: (typeof KINDS)[number];
@@ -93,10 +93,26 @@ class InviteBody {
   @IsOptional() @IsString() @MaxLength(40) memberNo?: string;
 }
 
+class AccountBody {
+  @IsString() @IsNotEmpty() mobileProof: string;
+  @IsString() @IsNotEmpty() @MaxLength(120) fullName: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
+  @IsString() @MaxLength(128) password: string;
+  @Equals(true) acceptTerms: boolean;
+}
+
 @ApiTags('registration')
 @Controller('v1')
 export class RegistrationController {
   constructor(private readonly memberships: MembershipService) {}
+
+  /** An account without a membership, for outside authors of calls open to everyone. */
+  @Public()
+  @TenantScoped({ membership: 'any' })
+  @Post('accounts')
+  createAccount(@Body() body: AccountBody) {
+    return this.memberships.createAccount(body);
+  }
 
   /** Anonymous registration into the tenant from X-Tenant / host (section 6). */
   @Public()

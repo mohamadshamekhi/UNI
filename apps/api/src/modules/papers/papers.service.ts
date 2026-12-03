@@ -1,6 +1,8 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { requestContext } from '../../common/context/request-context.js';
+import { AUTHOR_STATUSES } from '../../common/auth/decorators.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
 import {
@@ -13,6 +15,9 @@ import {
   paperReviews,
   paperVersions,
   type CoAuthor,
+  type ConferenceStage,
+  type PaperFlow,
+  type Presentation,
   type PaperStatus,
   type Recommendation,
   type ReviewMode,
@@ -21,6 +26,7 @@ import { AclService } from '../acl/acl.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
+import { PaymentsService } from '../payments/payments.service.js';
 import { scrubManuscript } from './scrub.js';
 
 export type PaperRow = typeof papers.$inferSelect;
@@ -61,9 +67,27 @@ export class PapersService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly outbox: OutboxService,
+    private readonly payments: PaymentsService,
   ) {}
 
   onModuleInit() {
+    // conference paper fee: paying moves the paper on; a lapsed request can be paid again
+    this.outbox.on('payment.succeeded', async ({ tenantId, payload }) => {
+      if (!tenantId || payload.refType !== 'paper') return;
+      await this.db.background(tenantId, 'paper.fee.paid', async (tx) => {
+        const p = await this.load(tx, payload.refId as string);
+        if (p.conferenceStage !== 'awaiting_payment') return;
+        await this.event(tx, p, 'conference.fee_paid', 'all');
+        await this.advanceConference(tx, p);
+      });
+    });
+    this.outbox.on('payment.cancelled', async ({ tenantId, payload }) => {
+      if (!tenantId || payload.refType !== 'paper') return;
+      await this.db.background(tenantId, 'paper.fee.lapsed', (tx) =>
+        tx.update(papers).set({ feeRequestId: null, updatedAt: new Date() }).where(and(eq(papers.id, payload.refId as string), eq(papers.feeRequestId, payload.requestId as string))),
+      );
+    });
+
     // manuscripts and review attachments: author (own uploads via ownership), managers, assigned reviewers
     this.files.registerAccessResolver('paper', async (file) => {
       const ctx = requestContext.find();
@@ -160,12 +184,16 @@ export class PapersService implements OnModuleInit {
   // ── author ─────────────────────────────────────────────────────────────
 
   async createDraft(input: PaperInput) {
-    const me = this.me();
-    if (!(await this.acl.hasAnywhere('paper.submit'))) throw new AppError('FORBIDDEN', { permission: 'paper.submit' });
+    const ctx = requestContext.get();
+    if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
+    const member = ctx.membershipStatus === 'active';
+    if (member && !(await this.acl.hasAnywhere('paper.submit'))) throw new AppError('FORBIDDEN', { permission: 'paper.submit' });
     return this.db.run(async (tx) => {
       if (!input.eventId && !input.trackId) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
+      if (!member) await this.becomeOutsideAuthor(tx, input.eventId);
+      const me = this.me();
       // a conference paper always goes to the event's own track
-      const trackId = input.eventId ? (await this.callForPapers(tx, input.eventId, me.membershipId)).trackId : input.trackId;
+      const trackId = input.eventId ? (await this.callForPapers(tx, input.eventId, me.membershipId, member)).trackId : input.trackId;
       const [track] = await tx.select().from(paperTracks).where(and(eq(paperTracks.id, trackId), eq(paperTracks.active, true))).limit(1);
       if (!track) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
       const [p] = await tx
@@ -186,19 +214,49 @@ export class PapersService implements OnModuleInit {
   }
 
   /**
+   * Someone who is not an active member may send a paper only to a call open to everyone. Without
+   * any membership here they get an outside-author one (status "author": no member rights, only
+   * their papers); applicants still in review keep their request and submit under it.
+   */
+  private async becomeOutsideAuthor(tx: Executor, eventId: string | null | undefined) {
+    const ctx = requestContext.get();
+    const open = eventId ? (await tx.execute<{ anyone: boolean }>(sql`select coalesce((paper_rule->>'anyone')::boolean, false) as anyone from events where id = ${eventId}`)).rows[0]?.anyone : false;
+    // someone already known here (outside author, applicant) is told the call is for a group
+    if (!open) throw new AppError(ctx.membershipId ? 'CALL_FOR_PAPERS_NOT_ELIGIBLE' : 'MEMBERSHIP_REQUIRED');
+    if (ctx.membershipId) {
+      if (!AUTHOR_STATUSES.has(ctx.membershipStatus ?? '')) throw new AppError('MEMBERSHIP_REQUIRED');
+      return;
+    }
+    const [m] = await tx
+      .insert(memberships)
+      .values({ tenantId: ctx.tenant!.id, userId: ctx.userId!, kind: 'guest', status: 'author' })
+      .onConflictDoNothing()
+      .returning({ id: memberships.id });
+    const id = m?.id ?? (await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.tenantId, ctx.tenant!.id), eq(memberships.userId, ctx.userId!))).limit(1))[0]?.id;
+    if (!id) throw new AppError('MEMBERSHIP_REQUIRED');
+    ctx.membershipId = id;
+    ctx.membershipStatus = 'author';
+    await this.audit.record({ action: 'membership.outside_author', actorUserId: ctx.userId!, targetType: 'membership', targetId: id, after: { eventId } });
+  }
+
+  /**
    * EVT-11: an event's call for papers — open (published, before the paper deadline) and the author
    * matches its submission rule (members of the organising university by default, or chosen units /
    * roles). Returns the track every paper of this call goes to.
    */
-  async callForPapers(tx: Executor, eventId: string, membershipId: string): Promise<{ trackId: string; title: string }> {
+  async callForPapers(tx: Executor, eventId: string, membershipId: string, member: boolean): Promise<{ trackId: string; title: string }> {
     const e = (
-      await tx.execute<{ id: string; title: string; status: string; paper_track_id: string | null; paper_deadline: Date | null; paper_rule: { members?: boolean; roles?: string[]; units?: { id: string; tree?: boolean }[] } | null }>(
-        sql`select id, title, status, paper_track_id, paper_deadline, paper_rule from events where id = ${eventId}`,
+      await tx.execute<{ id: string; title: string; status: string; paper_track_id: string | null; paper_deadline: Date | null; paper_call_status: string; paper_rule: { members?: boolean; anyone?: boolean; roles?: string[]; units?: { id: string; tree?: boolean }[] } | null }>(
+        sql`select id, title, status, paper_track_id, paper_deadline, paper_call_status, paper_rule from events where id = ${eventId}`,
       )
     ).rows[0];
-    if (!e || !e.paper_track_id || ['draft', 'cancelled', 'held'].includes(e.status)) throw new AppError('CALL_FOR_PAPERS_CLOSED');
+    // only a call the university admin approved takes papers
+    if (!e || !e.paper_track_id || e.paper_call_status !== 'approved' || ['draft', 'cancelled', 'held'].includes(e.status)) throw new AppError('CALL_FOR_PAPERS_CLOSED');
     if (e.paper_deadline && new Date(e.paper_deadline) < new Date()) throw new AppError('CALL_FOR_PAPERS_CLOSED');
     const rule = e.paper_rule ?? { members: true };
+    if (rule.anyone) return { trackId: e.paper_track_id, title: e.title };
+    // member rules need an active member; outside authors only reach calls open to everyone
+    if (!member) throw new AppError('CALL_FOR_PAPERS_NOT_ELIGIBLE');
     let ok = !!rule.members;
     if (!ok && rule.roles?.length) {
       ok = !!(
@@ -261,19 +319,23 @@ export class PapersService implements OnModuleInit {
       const p = await this.load(tx, paperId);
       if (p.authorMembershipId !== me.membershipId) throw new AppError('NOT_FOUND');
       await this.lock(tx, p, ['draft']);
-      if (p.eventId) await this.callForPapers(tx, p.eventId, me.membershipId);
+      if (p.eventId) await this.callForPapers(tx, p.eventId, me.membershipId, requestContext.get().membershipStatus === 'active');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       if (!track?.active) throw new AppError('VALIDATION_FAILED', { field: 'trackId' });
       const now = new Date();
       const [{ n }] = (await tx.execute<{ n: string }>(sql`select nextval('paper_tracking_seq')::text as n`)).rows as [{ n: string }];
       const trackingCode = `P-${persianYear(now)}-${n.padStart(6, '0')}`;
+      // a conference may skip initial screening: the paper goes straight to review
+      const flow = p.eventId ? await this.flowOf(tx, p.eventId) : null;
+      const skipScreening = !!flow && !flow.screening;
       const [u] = await tx
         .update(papers)
-        .set({ status: 'submitted', round: 1, reviewMode: track.reviewMode, trackingCode, submittedAt: now, updatedAt: now })
+        .set({ status: skipScreening ? 'under_review' : 'submitted', round: 1, reviewMode: track.reviewMode, trackingCode, submittedAt: now, updatedAt: now })
         .where(eq(papers.id, p.id))
         .returning();
       await this.addVersion(tx, u!, 1, manuscriptFileId, me.userId);
       await this.event(tx, u!, 'submitted', 'all', { data: { trackingCode } });
+      if (skipScreening) await this.event(tx, u!, 'screen.send_to_review', 'all', { note: 'بررسی اولیه در این همایش انجام نمی‌شود.' });
       await this.outbox.emit('paper.submitted', { paperId: p.id }, `paper.submitted:${p.id}`);
       return u!;
     });
@@ -511,11 +573,13 @@ export class PapersService implements OnModuleInit {
   }
 
   /** PAP-06: final decision, or a revision request with a deadline (PAP-07). */
-  async decide(paperId: string, input: { decision: Decision; note?: string; revisionDays?: number }) {
+  async decide(paperId: string, input: { decision: Decision; note?: string; revisionDays?: number; presentation?: Presentation }) {
     await this.assertPerm('paper.decide');
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
       await this.lock(tx, p, ['under_review', 'reviews_done']);
+      const flow = p.eventId ? await this.flowOf(tx, p.eventId) : null;
+      if (flow?.presentation && input.decision === 'accept' && !input.presentation) throw new AppError('VALIDATION_FAILED', { field: 'presentation' });
       const now = new Date();
       const revise = input.decision === 'minor_revision' || input.decision === 'major_revision';
       if (revise) {
@@ -533,14 +597,113 @@ export class PapersService implements OnModuleInit {
           decisionNote: input.note ?? null,
           revisionDueAt: revise ? new Date(now.getTime() + (input.revisionDays ?? 30) * DAY) : null,
           decidedAt: revise ? null : now,
+          ...(flow?.presentation && input.decision === 'accept' ? { presentation: input.presentation } : {}),
           updatedAt: now,
         })
         .where(eq(papers.id, p.id))
         .returning();
-      await this.event(tx, u!, revise ? 'revision.requested' : 'decided', 'all', { note: input.note, data: { decision: input.decision } });
+      await this.event(tx, u!, revise ? 'revision.requested' : 'decided', 'all', { note: input.note, data: { decision: input.decision, ...(u!.presentation ? { presentation: u!.presentation } : {}) } });
       await this.outbox.emit(revise ? 'paper.revision_requested' : 'paper.decided', { paperId: p.id, decision: input.decision }, `paper.decision:${p.id}:${p.round}`);
+      // an accepted conference paper continues with the event's flow
+      if (u!.eventId && input.decision === 'accept') return this.advanceConference(tx, u!);
       return u!;
     });
+  }
+
+  // ── conference flow after acceptance (EVT-11) ───────────────────────────
+
+  async flowOf(tx: Executor, eventId: string): Promise<PaperFlow | null> {
+    const r = (await tx.execute<{ paper_flow: PaperFlow | null }>(sql`select paper_flow from events where id = ${eventId}`)).rows[0];
+    return r?.paper_flow ?? null;
+  }
+
+  /**
+   * Moves an accepted conference paper to its next step: final version → fee → confirmed. Steps the
+   * event's flow does not use are skipped; confirmation can register the author in the event.
+   */
+  private async advanceConference(tx: Executor, p: PaperRow): Promise<PaperRow> {
+    const flow = await this.flowOf(tx, p.eventId!);
+    const order: ConferenceStage[] = [...(flow?.finalVersion.enabled ? (['awaiting_final'] as const) : []), ...(flow?.fee.enabled ? (['awaiting_payment'] as const) : []), 'confirmed'];
+    const next = p.conferenceStage ? order[order.indexOf(p.conferenceStage) + 1] : order[0];
+    if (!next) return p;
+    const now = new Date();
+    const [u] = await tx
+      .update(papers)
+      .set({ conferenceStage: next, ...(next === 'awaiting_final' ? { finalDueAt: new Date(now.getTime() + flow!.finalVersion.days * DAY) } : {}), updatedAt: now })
+      .where(eq(papers.id, p.id))
+      .returning();
+    await this.event(tx, u!, `conference.${next}`, 'all');
+    if (next === 'awaiting_payment') return this.requestFee(tx, u!);
+    if (next === 'confirmed') {
+      if (flow?.autoRegister) await this.registerAuthor(tx, u!);
+      await this.outbox.emit('paper.confirmed', { paperId: p.id }, `paper.confirmed:${p.id}`, p.tenantId, tx);
+    } else await this.outbox.emit('paper.final_requested', { paperId: p.id }, `paper.final_requested:${p.id}`, p.tenantId, tx);
+    return u!;
+  }
+
+  /** Paper fee request (tariff `paper:<event id>`, PAY-02); idempotent per attempt. */
+  private async requestFee(tx: Executor, p: PaperRow): Promise<PaperRow> {
+    const [{ n }] = (await tx.execute<{ n: number }>(sql`select count(*)::int as n from payment_requests where ref_type = 'paper' and ref_id = ${p.id}`)).rows as [{ n: number }];
+    const [author] = await tx.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.id, p.authorMembershipId));
+    const r = await this.payments.createRequest(tx, p.tenantId, {
+      serviceKey: `paper:${p.eventId}`,
+      title: `هزینه مقاله ${p.trackingCode ?? ''}`.trim(),
+      payerUserId: author!.userId,
+      payerMembershipId: p.authorMembershipId,
+      refType: 'paper',
+      refId: p.id,
+      expiresAt: new Date(Date.now() + 14 * DAY),
+      idempotencyKey: `paper:${p.id}:${n + 1}`,
+    });
+    const [u] = await tx.update(papers).set({ feeRequestId: r.id, updatedAt: new Date() }).where(eq(papers.id, p.id)).returning();
+    return u!;
+  }
+
+  /** The author asks to pay again after a fee request lapsed. */
+  async payFee(paperId: string) {
+    const me = this.me();
+    return this.db.run(async (tx) => {
+      const p = await this.load(tx, paperId);
+      if (p.authorMembershipId !== me.membershipId) throw new AppError('NOT_FOUND');
+      if (p.conferenceStage !== 'awaiting_payment') throw new AppError('INVALID_STATE_TRANSITION');
+      const u = p.feeRequestId ? p : await this.requestFee(tx, p);
+      return { paymentId: u.feeRequestId };
+    });
+  }
+
+  /** The author uploads the camera-ready version of an accepted conference paper. */
+  async submitFinal(paperId: string, fileId: string) {
+    const me = this.me();
+    return this.db.run(async (tx) => {
+      const p = await this.load(tx, paperId);
+      if (p.authorMembershipId !== me.membershipId) throw new AppError('NOT_FOUND');
+      if (p.conferenceStage !== 'awaiting_final') throw new AppError('INVALID_STATE_TRANSITION');
+      const [f] = await this.files.link([fileId], 'paper', p.id, { userId: me.userId });
+      if (f!.purpose !== 'paper_manuscript') throw new AppError('VALIDATION_FAILED', { field: 'fileId' });
+      const [u] = await tx.update(papers).set({ finalFileId: fileId, finalSubmittedAt: new Date(), updatedAt: new Date() }).where(eq(papers.id, p.id)).returning();
+      await this.event(tx, u!, 'conference.final_submitted', 'all');
+      return this.advanceConference(tx, u!);
+    });
+  }
+
+  /** Presenters are registered in the event automatically (outside its capacity). */
+  private async registerAuthor(tx: Executor, p: PaperRow) {
+    const [m] = await tx.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.id, p.authorMembershipId));
+    const existing = (
+      await tx.execute<{ id: string }>(sql`select id from event_registrations where event_id = ${p.eventId} and user_id = ${m!.userId} and status <> 'cancelled' limit 1`)
+    ).rows[0];
+    let id = existing?.id;
+    if (existing) await tx.execute(sql`update event_registrations set status = 'registered' where id = ${existing.id} and status in ('waitlisted', 'pending', 'awaiting_payment')`);
+    else {
+      const code = randomBytes(5).toString('base64url').toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 8);
+      id = (
+        await tx.execute<{ id: string }>(sql`
+          insert into event_registrations (tenant_id, event_id, user_id, home_tenant_id, membership_id, status, answers, code)
+          values (${p.tenantId}, ${p.eventId}, ${m!.userId}, ${p.tenantId}, ${p.authorMembershipId}, 'registered', ${JSON.stringify({ presenter: true, paper: p.trackingCode })}::jsonb, ${code})
+          returning id`)
+      ).rows[0]!.id;
+    }
+    await tx.update(papers).set({ conferenceRegistrationId: id }).where(eq(papers.id, p.id));
   }
 
   // ── reviewer (member or guest) ─────────────────────────────────────────
@@ -659,6 +822,10 @@ export class PapersService implements OnModuleInit {
   // ── lists ──────────────────────────────────────────────────────────────
 
   myPapers() {
+    const ctx = requestContext.get();
+    if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
+    // signed in but no papers here yet (no membership, or one that cannot hold papers)
+    if (!ctx.membershipId || !AUTHOR_STATUSES.has(ctx.membershipStatus ?? '')) return Promise.resolve([]);
     const me = this.me();
     return this.db.run((tx) =>
       tx

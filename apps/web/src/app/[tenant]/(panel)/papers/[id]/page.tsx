@@ -14,6 +14,7 @@ import { ReasonDialog } from "@uni/shared/ui/dialog";
 import { Field, Textarea } from "@uni/shared/ui/field";
 import { QueryView } from "@uni/shared/ui/states";
 import type { AuthorPaper, CaseAttachment } from "@uni/shared/types";
+import { ConferenceSteps } from "@/components/paper/conference-steps";
 import { ManuscriptUpload } from "@/components/paper/manuscript-upload";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop } from "@/components/site/sections";
@@ -50,7 +51,7 @@ function PaperInner() {
                   مقاله ثبت شد. شناسه پیگیری: <span dir="ltr" className="font-mono font-bold">{p.trackingCode}</span>
                 </p>
               )}
-              <section className="hero-band enter relative isolate overflow-hidden rounded-[2rem] px-6 py-8 sm:px-10 sm:py-10">
+              <section data-guide="paper-status" className="hero-band enter relative isolate overflow-hidden rounded-[2rem] px-6 py-8 sm:px-10 sm:py-10">
                 <HeroBackdrop />
                 <div className="flex flex-wrap items-start justify-between gap-5">
                   <div className="min-w-0">
@@ -70,6 +71,12 @@ function PaperInner() {
                   {p.status === "revision_requested" && p.revisionDueAt && <> · مهلت ارسال نسخه اصلاح‌شده: {fmtDate(p.revisionDueAt)}</>}
                 </p>
               </section>
+
+              {p.conference?.stage && (
+                <div data-guide="paper-steps">
+                  <ConferenceSteps tenant={slug} paperId={p.id} c={p.conference} onChange={refresh} />
+                </div>
+              )}
 
               {p.decisionNote && (
                 <section className="rounded-3xl border border-border bg-card p-6">
@@ -123,6 +130,7 @@ function PaperInner() {
                     key: String(i),
                     title: PAPER_EVENT[e.type] ?? e.type,
                     at: e.date ? `${e.date}T12:00:00Z` : new Date().toISOString(),
+                    dateOnly: true,
                     tone: e.type === "decided" ? (e.data.decision === "reject" ? "danger" : "success") : e.type.includes("revision") || e.type.includes("request_fix") ? "warning" : e.type === "withdrawn" || e.type.includes("reject") ? "danger" : "info",
                     meta: `دور ${toFaDigits(String(e.round))}`,
                     children: e.note ? <p className="rounded-lg bg-muted px-3 py-2 leading-7">{e.note}</p> : undefined,

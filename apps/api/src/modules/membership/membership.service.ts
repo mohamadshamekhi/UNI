@@ -37,6 +37,14 @@ export interface ApplicationInput {
   documentFileIds: string[];
 }
 
+export interface AccountInput {
+  mobileProof: string;
+  fullName: string;
+  email?: string;
+  password: string;
+  acceptTerms: boolean;
+}
+
 export interface RegistrationInput extends ApplicationInput {
   mobileProof: string;
   fullName: string;
@@ -61,6 +69,8 @@ const TRANSITIONS: Record<MembershipStatus, MembershipStatus[]> = {
   suspended: ['active', 'ended'],
   rejected: ['pending_review'],
   ended: [],
+  // an outside author who applies for real membership: the same row becomes the request
+  author: ['pending_review'],
 };
 
 @Injectable()
@@ -231,13 +241,42 @@ export class MembershipService implements OnModuleInit {
     });
   }
 
+  /**
+   * An account with no membership, for outside authors (calls for papers open to everyone): the
+   * mobile is proven by OTP and there is nothing to review. Applying for membership stays separate;
+   * a first paper to an open call gives them an outside-author membership (PapersService).
+   */
+  async createAccount(input: AccountInput) {
+    if (!input.acceptTerms) throw new AppError('VALIDATION_FAILED', { field: 'acceptTerms' });
+    const proof = this.tokens.verifyProof(input.mobileProof, ['register']);
+    const mobile = proof.sub;
+    const email = input.email ? normalizeEmail(input.email) : null;
+    const settings = await this.tenantSettings();
+    assertPasswordPolicy(input.password, settings.passwordPolicy?.minLength);
+    const dup: SQL[] = [eq(users.mobile, mobile)];
+    if (email) dup.push(eq(users.email, email));
+    const [existing] = await this.db.sys.select({ id: users.id }).from(users).where(or(...dup)).limit(1);
+    if (existing) throw new AppError('ACCOUNT_EXISTS');
+    if (!(await this.tokens.consumeProof(proof))) throw new AppError('PROOF_INVALID');
+    const passwordHash = await hashPassword(input.password);
+    return this.db.run(async (tx) => {
+      const [user] = await tx
+        .insert(users)
+        .values({ mobile, email, fullName: normalizeFa(input.fullName), passwordHash, mobileVerifiedAt: new Date() })
+        .returning({ id: users.id });
+      await this.audit.record({ action: 'account.created', actorUserId: user!.id, targetType: 'user', targetId: user!.id, after: { via: 'outside_author' } });
+      return { userId: user!.id };
+    });
+  }
+
   /** Signed-in person applying to (another) tenant, or re-applying after rejection. */
   async apply(input: ApplicationInput) {
     const ctx = requestContext.get();
     const userId = ctx.userId!;
     return this.db.run(async (tx) => {
       const [existing] = await tx.select().from(memberships).where(and(eq(memberships.tenantId, this.tenantId()), eq(memberships.userId, userId)));
-      if (existing && existing.status !== 'rejected') throw new AppError('MEMBERSHIP_EXISTS', { status: existing.status });
+      // a rejected applicant may try again; an outside author's row becomes their request
+      if (existing && existing.status !== 'rejected' && existing.status !== 'author') throw new AppError('MEMBERSHIP_EXISTS', { status: existing.status });
       if (existing?.decidedAt) {
         const wait = (await this.tenantSettings()).membership?.reapplyAfterDays ?? 0;
         const allowedAt = new Date(existing.decidedAt.getTime() + wait * 86400_000);

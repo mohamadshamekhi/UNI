@@ -3,10 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@uni/shared/api";
 import { ErrorState, Loading } from "@uni/shared/ui/states";
-import { ArrowRight, BarChart3, BellRing, CalendarRange, Newspaper, ReceiptText, Wallet, Building, CalendarDays, ClipboardCheck, FileText, GraduationCap, UsersRound, FolderKanban, Inbox, Workflow, LayoutDashboard, Lock, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, BarChart3, FileCheck2, BellRing, CalendarRange, Newspaper, ReceiptText, Wallet, Building, CalendarDays, ClipboardCheck, FileText, GraduationCap, UsersRound, FolderKanban, Inbox, Workflow, LayoutDashboard, Lock, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NotificationBell } from "@uni/shared/ui/notifications";
+import { GuideMenu, GuideProvider } from "@uni/shared/ui/guide";
+import { GUIDES } from "@/components/guide/guides";
 import { AppShell, type NavItem } from "@/components/shell/app-shell";
 import { useMe, usePermissions, useSlug } from "@/lib/hooks";
 
@@ -21,6 +23,7 @@ interface PublicTenant {
 export default function TenantLayout({ children }: { children: ReactNode }) {
   const slug = useSlug();
   const perms = usePermissions(slug);
+  const me = useMe();
   const tenant = useQuery({ queryKey: ["public-tenant", slug], queryFn: () => api<PublicTenant>("/v1/public/tenant", { tenant: slug }) });
   const base = `/t/${slug}`;
   const has = (code: string) => !!perms.data?.[code]?.length;
@@ -36,6 +39,7 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
     ...(has("workflow.define") ? [{ href: `${base}/workflows`, label: "گردش‌کارها", icon: Workflow, group: "فرایندها" }] : []),
     ...(perms.data ? [{ href: `${base}/news`, label: "اخبار", icon: Newspaper, group: "اطلاع‌رسانی" }] : []),
     ...(has("event.manage") ? [{ href: `${base}/events`, label: "رویدادها", icon: CalendarRange, group: "اطلاع‌رسانی" }] : []),
+    ...(has("event.approve_call") ? [{ href: `${base}/paper-calls`, label: "تأیید فراخوان‌ها", icon: FileCheck2, group: "اطلاع‌رسانی" }] : []),
     ...(has("report.view") ? [{ href: `${base}/reports`, label: "گزارش‌ها", icon: BarChart3, group: "مالی و گزارش" }] : []),
     ...(has("payment.view") ? [{ href: `${base}/payments`, label: "پرداخت‌ها", icon: Wallet, group: "مالی و گزارش" }] : []),
     ...(has("payment.manage") ? [{ href: `${base}/fees`, label: "تعرفه‌ها و درگاه", icon: ReceiptText, group: "مالی و گزارش" }] : []),
@@ -50,14 +54,24 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
 
   const denied = perms.error instanceof ApiError && perms.error.code === "MEMBERSHIP_REQUIRED";
   return (
-    <AppShell
-      title={tenant.data?.nameFa ?? "…"}
-      subtitle="پنل مدیریت دانشگاه"
-      nav={denied ? [] : nav}
-      actions={!denied && perms.data && <NotificationBell tenant={slug} inboxHref={`${base}/notifications`} resolve={staffLink} className="hover:bg-muted" />}
-    >
-      {perms.isPending ? <Loading /> : denied ? <AccessDenied slug={slug} /> : perms.error ? <ErrorState error={perms.error} /> : children}
-    </AppShell>
+    <GuideProvider base={base} userKey={me.data?.id} guides={denied ? [] : GUIDES.filter((g) => !g.requires || has(g.requires))}>
+      <AppShell
+        title={tenant.data?.nameFa ?? "…"}
+        subtitle="پنل مدیریت دانشگاه"
+        nav={denied ? [] : nav}
+        actions={
+          !denied &&
+          perms.data && (
+            <>
+              <GuideMenu />
+              <NotificationBell tenant={slug} inboxHref={`${base}/notifications`} resolve={staffLink} className="hover:bg-muted" />
+            </>
+          )
+        }
+      >
+        {perms.isPending ? <Loading /> : denied ? <AccessDenied slug={slug} /> : perms.error ? <ErrorState error={perms.error} /> : children}
+      </AppShell>
+    </GuideProvider>
   );
 }
 

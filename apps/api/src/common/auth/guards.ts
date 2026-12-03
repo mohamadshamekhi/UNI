@@ -10,13 +10,7 @@ import { AuditService } from '../../modules/audit/audit.service.js';
 import { TokensService } from '../../modules/identity/tokens.service.js';
 import { requestContext } from '../context/request-context.js';
 import { AppError } from '../errors/app-error.js';
-import {
-  IS_PUBLIC,
-  PLATFORM_ADMIN,
-  REQUIRED_PERMISSIONS,
-  TENANT_SCOPE,
-  type TenantScopeOptions,
-} from './decorators.js';
+import { AUTHOR_STATUSES, IS_PUBLIC, PLATFORM_ADMIN, REQUIRED_PERMISSIONS, TENANT_SCOPE, type TenantScopeOptions } from './decorators.js';
 
 function meta<T>(reflector: Reflector, key: string, context: ExecutionContext): T | undefined {
   return reflector.getAllAndOverride<T>(key, [context.getHandler(), context.getClass()]);
@@ -98,9 +92,10 @@ export class TenantGuard implements CanActivate {
         break;
     }
 
-    if (scope.membership === 'active') {
+    if (scope.membership === 'active' || scope.membership === 'author') {
       if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
-      if (!activeMember) throw new AppError('MEMBERSHIP_REQUIRED');
+      const ok = scope.membership === 'active' ? activeMember : AUTHOR_STATUSES.has(ctx.membershipStatus ?? '');
+      if (!ok) throw new AppError('MEMBERSHIP_REQUIRED');
     }
     return true;
   }

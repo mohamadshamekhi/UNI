@@ -29,7 +29,9 @@ export type MembershipStatus =
   | 'active'
   | 'rejected'
   | 'suspended'
-  | 'ended';
+  | 'ended'
+  /** outside author: no membership rights, only their own papers (migration 0014) */
+  | 'author';
 export type ScopeType = 'tenant' | 'unit' | 'unit_tree' | 'case';
 export type OtpPurpose = 'login' | 'register' | 'reset_password' | 'verify_mobile';
 export type ScanStatus = 'pending' | 'clean' | 'infected' | 'error' | 'skipped';
@@ -524,6 +526,13 @@ export const papers = pgTable('papers', {
   tenantId: uuid('tenant_id').notNull(),
   trackId: uuid('track_id').notNull(),
   eventId: uuid('event_id'),
+  conferenceStage: text('conference_stage').$type<ConferenceStage | null>(),
+  presentation: text('presentation').$type<Presentation | null>(),
+  finalFileId: uuid('final_file_id'),
+  finalDueAt: ts('final_due_at'),
+  finalSubmittedAt: ts('final_submitted_at'),
+  feeRequestId: uuid('fee_request_id'),
+  conferenceRegistrationId: uuid('conference_registration_id'),
   trackingCode: text('tracking_code'),
   authorMembershipId: uuid('author_membership_id').notNull(),
   managerMembershipId: uuid('manager_membership_id'),
@@ -715,7 +724,150 @@ export interface RegistrationRule {
   units?: { id: string; tree?: boolean }[];
   tenants?: string[];
   authenticated?: boolean;
+  /** call for papers only: anyone with an account, members or not (outside authors, migration 0014) */
+  anyone?: boolean;
 }
+
+export type PaperCallStatus = 'none' | 'pending' | 'approved' | 'rejected';
+/** What happens to a conference paper (EVT-11 flow); every step is optional. */
+export type PageArea = 'top' | 'main' | 'side';
+interface PageSectionBase {
+  id: string;
+  /** first layout (three areas); kept so old pages convert to rows */
+  area?: PageArea;
+  hidden?: boolean;
+  /** small line above the heading */
+  eyebrow?: string;
+  /** a sentence or two under the heading */
+  intro?: string;
+  align?: SectionAlign;
+  /** card (framed) or plain (straight on the band) */
+  variant?: SectionVariant;
+}
+export type SectionAlign = 'start' | 'center';
+export type SectionVariant = 'card' | 'plain';
+/** the event's own blocks: they move and hide but always exist */
+export interface BuiltinPageSection extends PageSectionBase {
+  type: 'header' | 'cover' | 'details' | 'description' | 'registration';
+  /** heading shown instead of the block's own */
+  title?: string;
+  /** header (hero) only */
+  subtitle?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  countdown?: boolean;
+  fileId?: string | null;
+}
+export interface BannerPageSection extends PageSectionBase {
+  type: 'banner';
+  fileId: string | null;
+  subtitle?: string;
+  /** short/tall: a cropped strip; auto: the picture at its own proportions (posters, sidebar banners) */
+  size?: 'short' | 'tall' | 'auto';
+  /** where a click on the banner goes */
+  link?: string;
+}
+/** key dates table: label + calendar day (YYYY-MM-DD) + optional note such as «تمدید شد» */
+export interface DatesPageSection extends PageSectionBase {
+  type: 'dates';
+  title?: string;
+  rows: { label: string; date: string; note?: string }[];
+}
+/** speakers / secretaries: photo, name, role, optional link */
+export interface PeoplePageSection extends PageSectionBase {
+  type: 'people';
+  title?: string;
+  items: { name: string; role?: string; fileId: string | null; link?: string }[];
+  /** cards: large portraits; compact: small round photos in a row (committee, secretaries) */
+  style?: 'cards' | 'compact';
+}
+/** sponsors and indexing services: logo, name (also the logo's alt text), optional link */
+export interface SponsorsPageSection extends PageSectionBase {
+  type: 'sponsors';
+  title?: string;
+  items: { name: string; fileId: string | null; link?: string }[];
+}
+/** files to download (paper template, poster…): shown name + uploaded file + optional note */
+export interface DownloadsPageSection extends PageSectionBase {
+  type: 'downloads';
+  title?: string;
+  items: { name: string; fileId: string; note?: string }[];
+}
+/** announcements (e.g. «تمدید مهلت ارسال مقاله»): title, day, plain-text body, optional poster */
+export interface AnnouncementsPageSection extends PageSectionBase {
+  type: 'announcements';
+  title?: string;
+  items: { title: string; date: string; body?: string; fileId: string | null }[];
+  /** featured: the first one large, the rest listed; feed: every one as a full post with its poster */
+  style?: 'featured' | 'feed';
+}
+/** free text with the news editor's formatting (topics, the call…); cleaned on save */
+export interface TextPageSection extends PageSectionBase {
+  type: 'text';
+  title?: string;
+  html: string;
+}
+/** big numbers: «۱۲۰ مقاله»، «۴۰ سخنران» */
+export interface StatsPageSection extends PageSectionBase {
+  type: 'stats';
+  title?: string;
+  items: { value: string; label: string; note?: string }[];
+}
+/** a call to action: heading, a line and one button */
+export interface CtaPageSection extends PageSectionBase {
+  type: 'cta';
+  title: string;
+  body?: string;
+  buttonLabel?: string;
+  /** the registration box, the call for papers, or a web address */
+  target: 'register' | 'call' | 'link';
+  link?: string;
+}
+/** a list of links, like a site's side menu (call for papers, author guide, contact…) */
+export interface LinksPageSection extends PageSectionBase {
+  type: 'links';
+  title?: string;
+  items: { label: string; url: string }[];
+}
+export type EventPageSection =
+  | LinksPageSection
+  | StatsPageSection
+  | CtaPageSection
+  | TextPageSection
+  | BuiltinPageSection
+  | BannerPageSection
+  | DatesPageSection
+  | PeoplePageSection
+  | SponsorsPageSection
+  | DownloadsPageSection
+  | AnnouncementsPageSection;
+/** column split of a row: "2-1" = two-thirds + one-third (RTL: the wide one on the right) */
+export type RowLayout = '1' | '1-1' | '2-1' | '1-2' | '1-1-1' | '1-2-1';
+export type RowBackground = 'none' | 'soft' | 'brand';
+/** a full-width band of the page: its columns hold section ids, top to bottom */
+export interface PageRow {
+  id: string;
+  layout: RowLayout;
+  background?: RowBackground;
+  /** contained: inside the page width; full: edge to edge */
+  width?: 'contained' | 'full';
+  columns: string[][];
+}
+export interface EventPage {
+  sections: EventPageSection[];
+  /** always present when read from the API (older pages are converted) */
+  rows?: PageRow[];
+}
+
+export interface PaperFlow {
+  screening: boolean;
+  finalVersion: { enabled: boolean; days: number };
+  fee: { enabled: boolean; amount: number | null };
+  presentation: boolean;
+  autoRegister: boolean;
+}
+export type ConferenceStage = 'awaiting_final' | 'awaiting_payment' | 'confirmed';
+export type Presentation = 'oral' | 'poster' | 'print';
 
 export const events = pgTable('events', {
   id: id(),
@@ -746,6 +898,13 @@ export const events = pgTable('events', {
   paperDeadline: ts('paper_deadline'),
   /** who may submit a paper (members / units / roles of the organising tenant); null = any member */
   paperRule: jsonb('paper_rule').$type<RegistrationRule | null>(),
+  paperCallStatus: text('paper_call_status').$type<PaperCallStatus>().notNull().default('none'),
+  paperCallNote: text('paper_call_note'),
+  paperCallDecidedBy: uuid('paper_call_decided_by'),
+  paperCallDecidedAt: ts('paper_call_decided_at'),
+  paperFlow: jsonb('paper_flow').$type<PaperFlow | null>(),
+  /** conference page layout (migration 0015); null = the standard event page */
+  page: jsonb('page').$type<EventPage | null>(),
   newsPostId: uuid('news_post_id'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),
@@ -773,7 +932,7 @@ export const eventRegistrations = pgTable('event_registrations', {
 
 export type PaymentStatus = 'created' | 'pending' | 'succeeded' | 'failed' | 'cancelled' | 'review' | 'refunded';
 export type TransactionStatus = 'started' | 'succeeded' | 'failed' | 'unknown' | 'cancelled';
-export type PaymentRefType = 'case' | 'event_registration' | 'manual';
+export type PaymentRefType = 'case' | 'event_registration' | 'paper' | 'manual';
 
 const rial = (name: string) => bigint(name, { mode: 'number' });
 

@@ -61,6 +61,7 @@ export const ErrorCodes = {
   PAYMENT_NOT_PAYABLE: [HttpStatus.CONFLICT, 'این پرداخت در وضعیت فعلی قابل انجام نیست.'],
   PAYMENT_EXPIRED: [HttpStatus.CONFLICT, 'مهلت این پرداخت گذشته است.'],
   CALL_FOR_PAPERS_CLOSED: [HttpStatus.CONFLICT, 'فراخوان مقاله این رویداد باز نیست یا مهلت ارسال گذشته است.'],
+  CALL_FOR_PAPERS_LOCKED: [HttpStatus.CONFLICT, 'برای این فراخوان مقاله ارسال شده است؛ روند، شرایط و مراحل آن دیگر قابل تغییر نیست (فقط مهلت).'],
   CALL_FOR_PAPERS_NOT_ELIGIBLE: [HttpStatus.FORBIDDEN, 'ارسال مقاله به این همایش برای گروه مشخصی است و شما در آن قرار ندارید.'],
   EVENT_FULL: [HttpStatus.CONFLICT, 'ظرفیت این رویداد تکمیل شده است.'],
   MAX_ROUNDS_REACHED: [HttpStatus.CONFLICT, 'سقف دورهای داوری این مقاله پر شده است؛ تصمیم نهایی را ثبت کنید.'],

@@ -113,6 +113,7 @@ function NewPaper() {
                   </Select>
                 )}
               </Field>}
+              <div data-guide="paper-details" className="flex flex-col gap-5">
               <Field label="عنوان مقاله" required error={errors.title}>
                 {(p) => <Input {...p} className="h-11" value={v.title} maxLength={300} onChange={(e) => setV({ ...v, title: e.target.value })} />}
               </Field>
@@ -137,8 +138,9 @@ function NewPaper() {
               <Field label="کلیدواژه‌ها" hint="با ویرگول جدا کنید؛ حداکثر ۱۰ مورد.">
                 {(p) => <Input {...p} value={v.keywords} onChange={(e) => setV({ ...v, keywords: e.target.value })} />}
               </Field>
+              </div>
 
-              <fieldset className="flex flex-col gap-3 rounded-2xl border border-border p-4">
+              <fieldset data-guide="paper-coauthors" className="flex flex-col gap-3 rounded-2xl border border-border p-4">
                 <legend className="px-1 text-sm font-medium">نویسندگان همکار</legend>
                 {coAuthors.map((c, i) => (
                   <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -159,10 +161,12 @@ function NewPaper() {
                 {(p) => <Textarea {...p} value={v.conflictNote} maxLength={1000} onChange={(e) => setV({ ...v, conflictNote: e.target.value })} />}
               </Field>
 
-              <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={track?.reviewMode === "double_blind"} />
+              <div data-guide="paper-file">
+                <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={track?.reviewMode === "double_blind"} />
+              </div>
               {errors.file && <p role="alert" className="-mt-3 text-xs text-danger">{errors.file}</p>}
               {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
-              <Button type="submit" size="lg" loading={pending}>ارسال مقاله</Button>
+              <Button type="submit" size="lg" loading={pending} data-guide="paper-submit">ارسال مقاله</Button>
             </form>
           )}
         </QueryView>

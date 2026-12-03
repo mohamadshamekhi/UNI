@@ -6,7 +6,7 @@ import { toFaDigits } from "@uni/shared/format";
 import { Button } from "@uni/shared/ui/button";
 import { Checkbox, Field, Input } from "@uni/shared/ui/field";
 import { Loading } from "@uni/shared/ui/states";
-import { CheckCircle2, GraduationCap, Presentation } from "lucide-react";
+import { CheckCircle2, GraduationCap, Presentation, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -58,6 +58,8 @@ export default function RegisterPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [kind, setKind] = useState<Kind>("student");
+  // a regular user (no membership) makes a plain account at /signup instead of this request
+  const [regular, setRegular] = useState(false);
   const [unit, setUnit] = useState({ facultyId: "", subUnitId: "" });
   const [info, setInfo] = useState({ fullName: "", memberNo: "", nationalId: "", email: "" });
   const [profile, setProfile] = useState<ProfileValues>(EMPTY_PROFILE);
@@ -74,6 +76,7 @@ export default function RegisterPage() {
 
   const next = (e?: FormEvent) => {
     e?.preventDefault();
+    if (step === 0 && regular) return router.push(`/${slug}/signup`);
     const err: Record<string, string> = {};
     if (step === 0 && !unit.facultyId) err.facultyId = "دانشکده را انتخاب کنید.";
     if (step === 1) {
@@ -173,17 +176,34 @@ export default function RegisterPage() {
         <form onSubmit={next} className="flex flex-col gap-5" noValidate>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">ثبت‌نام به عنوان</legend>
-            <div className="grid grid-cols-2 gap-3">
-              {([["student", "دانشجو", GraduationCap], ["faculty", "استاد", Presentation]] as const).map(([k, label, Icon]) => (
-                <label key={k} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-colors ${kind === k ? "border-primary bg-info-bg" : "border-border bg-card hover:border-[color-mix(in_oklab,var(--primary)_35%,var(--border))]"}`}>
-                  <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="size-4 accent-[var(--primary)]" />
-                  <Icon aria-hidden className="size-5" />
-                  <span className="font-medium">{label}</span>
-                </label>
-              ))}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {([["student", "دانشجو", GraduationCap], ["faculty", "استاد", Presentation], ["regular", "کاربر عادی", UserRound]] as const).map(([k, label, Icon]) => {
+                const on = k === "regular" ? regular : !regular && kind === k;
+                return (
+                  <label key={k} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-colors ${on ? "border-primary bg-info-bg" : "border-border bg-card hover:border-[color-mix(in_oklab,var(--primary)_35%,var(--border))]"}`}>
+                    <input
+                      type="radio"
+                      name="kind"
+                      value={k}
+                      checked={on}
+                      onChange={() => {
+                        setRegular(k === "regular");
+                        if (k !== "regular") setKind(k);
+                      }}
+                      className="size-4 accent-[var(--primary)]"
+                    />
+                    <Icon aria-hidden className="size-5" />
+                    <span className="font-medium">{label}</span>
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
-          {units.data && units.data.length > 0 ? (
+          {regular ? (
+            <p className="rounded-2xl bg-muted px-4 py-3 text-sm leading-7">
+              برای ثبت‌نام در رویدادها و ارسال مقاله به فراخوان‌های آزاد، بدون عضویت در دانشگاه. فقط شماره موبایل، نام و رمز عبور لازم است؛ مدرک و تأیید کارشناس نمی‌خواهد.
+            </p>
+          ) : units.data && units.data.length > 0 ? (
             <UnitPicker units={units.data} facultyId={unit.facultyId} subUnitId={unit.subUnitId} onChange={(facultyId, subUnitId) => setUnit({ facultyId, subUnitId })} errors={errors} />
           ) : (
             <p role="alert" className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">ساختار دانشکده‌های این دانشگاه هنوز تعریف نشده است؛ بعداً تلاش کنید.</p>
@@ -252,9 +272,8 @@ export default function RegisterPage() {
           <Field label="تکرار رمز عبور" required error={errors.confirm}>
             {(p) => <Input {...p} className="h-11" type="password" dir="ltr" autoComplete="new-password" value={password.confirm} onChange={(e) => setPassword({ ...password, confirm: e.target.value })} />}
           </Field>
-          <Checkbox label="شرایط استفاده و سیاست حریم خصوصی را می‌پذیرم." description="اطلاعات شما فقط برای بررسی عضویت و ارائه خدمات دانشگاه استفاده می‌شود." checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+          <Checkbox label="شرایط استفاده و سیاست حریم خصوصی را می‌پذیرم." description="اطلاعات شما فقط برای بررسی عضویت و ارائه خدمات دانشگاه استفاده می‌شود." checked={terms} onChange={(e) => setTerms(e.target.checked)} error={errors.terms} />
           <Link href="/terms" target="_blank" className="-mt-2 ms-6 text-sm text-primary underline">مطالعه متن شرایط و حریم خصوصی</Link>
-          {errors.terms && <p role="alert" className="text-sm text-danger">{errors.terms}</p>}
           {submitError && (
             <div role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">
               <p>{submitError.message}</p>

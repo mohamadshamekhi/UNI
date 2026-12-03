@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
 import { fmtDate, fmtDateTime, toFaDigits } from "@uni/shared/format";
@@ -58,7 +59,9 @@ function MeInner() {
     rejected: "درخواست شما رد شد؛ دلیل آن را ببینید و در صورت امکان دوباره درخواست دهید.",
     suspended: "عضویت شما موقتاً معلق شده است؛ برای پیگیری با واحد مربوطه تماس بگیرید.",
     ended: "عضویت شما به پایان رسیده است.",
+    author: "شما «نویسنده مهمان» این دانشگاه هستید: مقاله‌هایتان را از «مقالات من» دنبال می‌کنید. عضو دانشگاه نیستید و خدمات اعضا برایتان فعال نیست.",
   };
+  const outsideAuthor = m.status === "author";
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       {sp.get("registered") && m.status === "pending_review" && (
@@ -78,7 +81,7 @@ function MeInner() {
             <p className="text-sm text-white/70">وضعیت عضویت</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">{session.data?.fullName ?? "…"}</h1>
             <p className="mt-1 text-sm text-white/70">
-              {MEMBERSHIP_KIND[m.kind]}
+              {outsideAuthor ? "بدون عضویت" : MEMBERSHIP_KIND[m.kind]}
               {m.memberNo && <> · <span className="tabular">{toFaDigits(m.memberNo)}</span></>}
             </p>
           </div>
@@ -90,7 +93,18 @@ function MeInner() {
         <p className="mt-6 max-w-2xl leading-7 text-white/80">{STATUS_COPY[m.status]}</p>
       </section>
 
-      <Progress status={m.status} />
+      {outsideAuthor ? (
+        <section className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 sm:p-8">
+          <Link href={`/${slug}/papers`} className="inline-flex h-11 w-fit items-center rounded-full bg-primary px-5 text-sm font-semibold text-on-primary">
+            مقالات من
+          </Link>
+          <h2 className="mt-2 text-lg font-bold">دانشجو یا استاد این دانشگاه هستید؟</h2>
+          <p className="-mt-2 text-sm leading-7 text-muted-foreground">با درخواست عضویت، همین حساب به عضویت دانشگاه تبدیل می‌شود و مقاله‌هایتان سر جایشان می‌مانند.</p>
+          <ApplyForm />
+        </section>
+      ) : (
+        <Progress status={m.status} />
+      )}
 
       {m.status === "needs_revision" && <RevisionForm m={m} />}
       {m.status === "rejected" && (
@@ -104,7 +118,7 @@ function MeInner() {
         </section>
       )}
 
-      <section aria-labelledby="history" className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+      {!outsideAuthor && <section aria-labelledby="history" className="rounded-3xl border border-border bg-card p-6 sm:p-8">
         <h2 id="history" className="text-lg font-bold">تاریخچه درخواست</h2>
         <ol className="relative mt-6 space-y-6">
           <span aria-hidden className="absolute top-2 bottom-2 start-[11px] w-px bg-border" />
@@ -123,7 +137,7 @@ function MeInner() {
             </li>
           ))}
         </ol>
-      </section>
+      </section>}
     </div>
   );
 }

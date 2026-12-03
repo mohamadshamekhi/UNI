@@ -131,7 +131,7 @@ export function AppShell({ title, subtitle, nav, actions, children }: { title: s
           <ThemeToggle className="hover:bg-muted" />
           <UserMenu />
         </header>
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 lg:px-8">
+        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 has-[[data-wide-page]]:max-w-none lg:px-8">
           {children}
         </main>
       </div>

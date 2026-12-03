@@ -298,7 +298,17 @@ describe('news and events (phase 5, NWS-01..15, EVT-01..12)', () => {
         })
         .expect(201);
       ev = r.body.id;
+      expect(r.body.paperCallStatus).toBe('pending');
       await t.http.post(`/v1/admin/events/${ev}/status`).set(as(organiser.token, tf.slug)).send({ status: 'registration_open' }).expect(200);
+      // until the university admin approves, the call takes no papers
+      expect((await t.http.get(`/v1/events/${ev}`).set(as(engStudent.token, tf.slug)).expect(200)).body.callForPapers).toBeNull();
+      await t.http.post('/v1/papers').set(as(engStudent.token, tf.slug)).send({ eventId: ev, title: 'زودهنگام', degree: 'msc' }).expect(409);
+      await t.http.post(`/v1/admin/events/${ev}/paper-call`).set(as(organiser.token, tf.slug)).send({ approve: true }).expect(403);
+      const queue = await t.http.get('/v1/admin/event-paper-calls').set(admin()).expect(200);
+      expect(queue.body.map((x: { id: string }) => x.id)).toContain(ev);
+      await t.http.post(`/v1/admin/events/${ev}/paper-call`).set(admin()).send({ approve: true, note: 'روند داوری مناسب است' }).expect(200);
+      await t.flush();
+      expect((await inbox(organiser.userId)).some((n) => n.event === 'event.call.decided')).toBe(true);
       const inside = await t.http.get(`/v1/events/${ev}`).set(as(engStudent.token, tf.slug)).expect(200);
       expect(inside.body.callForPapers).toMatchObject({ open: true, eligible: true, trackName: 'همایش ملی هوش مصنوعی', reviewMode: 'double_blind' });
       const outside = await t.http.get(`/v1/events/${ev}`).set(as(sciStudent.token, tf.slug)).expect(200);
@@ -323,10 +333,76 @@ describe('news and events (phase 5, NWS-01..15, EVT-01..12)', () => {
       expect(e.body.submittedPapers).toBe(1);
     });
 
+    it('once papers exist the flow is locked; the deadline can still move', async () => {
+      await t.http.patch(`/v1/admin/events/${ev}`).set(as(organiser.token, tf.slug)).send({ paperFlow: { screening: false } }).expect(409);
+      await t.http.patch(`/v1/admin/events/${ev}`).set(as(organiser.token, tf.slug)).send({ paperDeadline: new Date(Date.now() + 12 * 86_400_000).toISOString() }).expect(200);
+    });
+
     it('after the paper deadline the call is closed', async () => {
       await t.http.patch(`/v1/admin/events/${ev}`).set(as(organiser.token, tf.slug)).send({ paperDeadline: new Date(Date.now() - 60_000).toISOString() }).expect(200);
       await t.http.post('/v1/papers').set(as(engStudent.token, tf.slug)).send({ eventId: ev, title: 'دیرهنگام', degree: 'msc' }).expect(409);
       expect((await t.http.get(`/v1/events/${ev}`).set(as(engStudent.token, tf.slug)).expect(200)).body.callForPapers.open).toBe(false);
+    });
+  });
+
+  describe('conference flow after acceptance', () => {
+    it('no screening → decision with presentation → final version → fee → confirmed and registered', async () => {
+      const track = (await t.http.post('/v1/admin/paper-tracks').set(admin()).send({ nameFa: 'همایش داده', reviewMode: 'single_blind' }).expect(201)).body.id;
+      const start = new Date(Date.now() + 30 * 86_400_000);
+      const ev = (
+        await t.http
+          .post('/v1/admin/events')
+          .set(as(organiser.token, tf.slug))
+          .send({
+            title: 'همایش علم داده',
+            organizerUnitId: eng,
+            startsAt: start.toISOString(),
+            endsAt: new Date(start.getTime() + 86_400_000).toISOString(),
+            visibility: 'own_tenant',
+            registrationRule: { members: true },
+            capacity: 1,
+            paperTrackId: track,
+            paperFlow: { screening: false, finalVersion: { enabled: true, days: 10 }, fee: { enabled: true, amount: 3_000_000 }, presentation: true, autoRegister: true },
+          })
+          .expect(201)
+      ).body.id;
+      await t.http.post(`/v1/admin/events/${ev}/status`).set(as(organiser.token, tf.slug)).send({ status: 'registration_open' }).expect(200);
+      await t.http.post(`/v1/admin/events/${ev}/paper-call`).set(admin()).send({ approve: true }).expect(200);
+      // the only seat is taken by someone else: presenters are registered outside capacity
+      await t.http.post(`/v1/events/${ev}/registrations`).set(as(sciStudent.token, tf.slug)).send({}).expect(201);
+
+      const pdf = async () => {
+        const d = await PDFDocument.create();
+        d.addPage().drawText('Data science');
+        return Buffer.from(await d.save());
+      };
+      const up = async () => (await t.http.post('/v1/files').set(as(engStudent.token, tf.slug)).field('purpose', 'paper_manuscript').attach('file', await pdf(), 'p.pdf').expect(201)).body.id as string;
+      const d = await t.http.post('/v1/papers').set(as(engStudent.token, tf.slug)).send({ eventId: ev, title: 'یادگیری روی داده‌های جریانی', degree: 'msc' }).expect(201);
+      const manuscriptFileId = await up();
+      const s = await t.http.post(`/v1/papers/${d.body.id}/submit`).set(as(engStudent.token, tf.slug)).send({ manuscriptFileId }).expect(200);
+      expect(s.body.status).toBe('under_review'); // screening skipped
+
+      await t.http.post(`/v1/admin/papers/${d.body.id}/decision`).set(admin()).send({ decision: 'accept' }).expect(400); // presentation required
+      const acc = await t.http.post(`/v1/admin/papers/${d.body.id}/decision`).set(admin()).send({ decision: 'accept', presentation: 'oral' }).expect(200);
+      expect(acc.body.conference).toMatchObject({ stage: 'awaiting_final', presentation: 'oral' });
+
+      const finalFileId = await up();
+      const fin = await t.http.post(`/v1/papers/${d.body.id}/final`).set(as(engStudent.token, tf.slug)).send({ fileId: finalFileId }).expect(200);
+      expect(fin.body.conference.stage).toBe('awaiting_payment');
+      const paymentId = fin.body.conference.feeRequestId as string;
+      expect(Number((await pool.query('select amount from payment_requests where id = $1', [paymentId])).rows[0].amount)).toBe(3_000_000);
+
+      const a = await t.http.post(`/v1/payments/${paymentId}/start`).set(as(engStudent.token, tf.slug)).expect(200);
+      const authority = (a.body.redirectUrl as string).split('/').pop()!;
+      await t.http.get(`/v1/payment-sandbox/${authority}/decide?outcome=success`).expect(303);
+      await t.http.post(`/v1/payments/${paymentId}/verify`).set({ 'x-tenant': tf.slug }).send({ authority }).expect(200);
+      await t.flush();
+
+      const view = await t.http.get(`/v1/papers/${d.body.id}`).set(as(engStudent.token, tf.slug)).expect(200);
+      expect(view.body.conference).toMatchObject({ stage: 'confirmed', registered: true });
+      const reg = (await pool.query(`select status, answers from event_registrations where event_id = $1 and user_id = $2`, [ev, engStudent.userId])).rows[0];
+      expect(reg).toMatchObject({ status: 'registered', answers: expect.objectContaining({ presenter: true }) });
+      expect((await inbox(engStudent.userId)).some((n) => n.event === 'paper.confirmed')).toBe(true);
     });
   });
 });

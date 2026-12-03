@@ -45,6 +45,8 @@ const DIRECT: NotificationEvent[] = [
   'paper.revised',
   'paper.decided',
   'paper.withdrawn',
+  'paper.final_requested',
+  'paper.confirmed',
   'news.submitted',
   'news.returned',
   'news.published',
@@ -52,6 +54,8 @@ const DIRECT: NotificationEvent[] = [
   'event.registration.decided',
   'event.promoted',
   'event.cancelled',
+  'event.call.pending',
+  'event.call.decided',
   'payment.requested',
   'payment.succeeded',
   'payment.cancelled',
@@ -239,7 +243,7 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
 
     if (event.startsWith('paper.')) return this.paperContext(event, tenantId, t, timeZone, p);
     if (event.startsWith('news.')) return this.newsContext(tenantId, t, timeZone, p);
-    if (event.startsWith('event.')) return this.eventContext(tenantId, t, timeZone, p);
+    if (event.startsWith('event.')) return this.eventContext(event, tenantId, t, timeZone, p);
     if (event.startsWith('payment.')) return this.paymentContext(tenantId, t, timeZone, p);
 
     const caseId = p.caseId as string;
@@ -384,7 +388,7 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
   }
 
   /** Event registrations: the registrant (who may belong to another university), or all registrants. */
-  private async eventContext(tenantId: string, t: { nameFa: string; slug: string }, timeZone: string, p: Record<string, unknown>): Promise<Context | null> {
+  private async eventContext(event: NotificationEvent, tenantId: string, t: { nameFa: string; slug: string }, timeZone: string, p: Record<string, unknown>): Promise<Context | null> {
     const db = this.db.sys;
     const ev = (await db.execute<{ id: string; title: string; starts_at: Date }>(sql`select id, title, starts_at from events where id = ${p.eventId as string} and tenant_id = ${tenantId}`)).rows[0];
     if (!ev) return null;
@@ -395,6 +399,10 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
       recipients: {},
       links: { registrant: `/${t.slug}/events/${ev.id}`, registrants: `/${t.slug}/events/${ev.id}` },
     };
+    if (event === 'event.call.pending' || event === 'event.call.decided') {
+      await this.callRecipients(event, ev.id, ctx, tenantId, t.slug, p);
+      return ctx;
+    }
     if (p.registrationId) {
       const r = (await db.execute<{ user_id: string; status: string }>(sql`select user_id, status from event_registrations where id = ${p.registrationId as string}`)).rows[0];
       if (!r) return null;
@@ -406,6 +414,28 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
       ).rows.map((x) => x.user_id);
     }
     return ctx;
+  }
+
+  /** Call-for-papers approval: approvers (event.approve_call), then the event's organiser. */
+  private async callRecipients(event: NotificationEvent, eventId: string, ctx: Context, tenantId: string, slug: string, p: Record<string, unknown>) {
+    const db = this.db.sys;
+    if (event === 'event.call.pending') {
+      ctx.recipients.call_approvers = (
+        await db.execute<{ user_id: string }>(sql`
+          select distinct m.user_id from role_assignments ra
+          join role_permissions rp on rp.role_id = ra.role_id and rp.permission_code = 'event.approve_call'
+          join memberships m on m.id = ra.membership_id and m.status = 'active'
+          where ra.tenant_id = ${tenantId} and ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_to is null or ra.valid_to > now())
+          limit 200`)
+      ).rows.map((x) => x.user_id);
+      ctx.links.call_approvers = `/t/${slug}/events/${eventId}`;
+      return;
+    }
+    const row = (await db.execute<{ created_by: string | null; paper_call_note: string | null }>(sql`select created_by, paper_call_note from events where id = ${eventId}`)).rows[0];
+    ctx.recipients.organizer = row?.created_by ? [row.created_by] : [];
+    ctx.vars.statusLabel = p.approved ? 'تأیید شد' : 'رد شد';
+    ctx.vars.reason = row?.paper_call_note ?? '';
+    ctx.links.organizer = `/t/${slug}/events/${eventId}`;
   }
 
   /** Payment events: the payer, and finance officers (payment.manage) for requests needing review. */

@@ -17,6 +17,7 @@ export const MEMBERSHIP_STATUS: Record<MembershipStatus, { label: string; tone: 
   rejected: { label: "ردشده", tone: "danger" },
   suspended: { label: "معلق", tone: "warning" },
   ended: { label: "تمام‌شده", tone: "neutral" },
+  author: { label: "نویسنده مهمان", tone: "neutral" },
 };
 
 export const MEMBERSHIP_KIND: Record<MembershipKind, string> = {
@@ -142,7 +143,8 @@ export const THESIS_STATUS: Record<ThesisStatus, { label: string; tone: Tone }> 
   cancelled: { label: "لغوشده", tone: "neutral" },
 };
 
-export const DEGREE: Record<string, string> = { bsc: "کارشناسی", msc: "کارشناسی ارشد", phd: "دکتری" };
+export const DEGREE: Record<string, string> = { bsc: "کارشناسی", msc: "کارشناسی ارشد", phd: "دکتری", other: "سایر" };
+export const ACADEMIC_RANK: Record<string, string> = { instructor: "مربی", assistant: "استادیار", associate: "دانشیار", full: "استاد تمام" };
 export const MY_ROLE: Record<string, string> = { advisor: "استاد راهنما", co_advisor: "استاد مشاور", reviewer: "داور" };
 
 export const PAPER_STATUS: Record<PaperStatus, { label: string; tone: Tone }> = {
@@ -269,4 +271,11 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: Tone }
   cancelled: { label: "لغوشده", tone: "neutral" },
   review: { label: "در انتظار بررسی مالی", tone: "warning" },
   refunded: { label: "بازپرداخت‌شده", tone: "neutral" },
+};
+
+export const PRESENTATION: Record<string, string> = { oral: "ارائه شفاهی", poster: "پوستر", print: "فقط چاپ در مجموعه مقالات" };
+export const CONFERENCE_STAGE: Record<string, { label: string; tone: Tone }> = {
+  awaiting_final: { label: "در انتظار نسخه نهایی", tone: "warning" },
+  awaiting_payment: { label: "در انتظار پرداخت هزینه", tone: "warning" },
+  confirmed: { label: "قطعی در همایش", tone: "success" },
 };

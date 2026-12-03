@@ -4,11 +4,13 @@ import { setUnauthorizedHandler } from "@uni/shared/api";
 import { Logo } from "@uni/shared/ui/logo";
 import { ErrorState, Loading } from "@uni/shared/ui/states";
 import { NotificationBell } from "@uni/shared/ui/notifications";
+import { GuideMenu, GuideProvider } from "@uni/shared/ui/guide";
 import { ThemeToggle } from "@uni/shared/ui/theme";
 import { CalendarDays, ChevronLeft, LogIn, LogOut, Menu, Newspaper, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { GUIDES } from "@/components/guide/guides";
 import { CONTAINER, TenantMark } from "@/components/site/tenant-mark";
 import { AccountMenu, logout, PANEL_LINKS } from "@/components/site/user-panel";
 import { usePublicTenant, useSession, useTenantSlug, type PublicTenant } from "@/lib/tenant";
@@ -22,9 +24,10 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
   const slug = useTenantSlug();
   const pathname = usePathname();
   const tenant = usePublicTenant(slug);
+  const session = useSession();
 
   useEffect(() => {
-    setUnauthorizedHandler(() => window.location.assign(`/${slug}/login?next=${encodeURIComponent(window.location.pathname)}`));
+    setUnauthorizedHandler(() => window.location.assign(`/${slug}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
   }, [slug]);
 
   if (tenant.isPending) {
@@ -49,7 +52,10 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
   const landing = pathname === `/${slug}`;
 
   return (
-    <div style={style} className="flex min-h-screen flex-col">
+    // signed-out visitors get the guide too (they sign in half-way); "seen" is kept per account
+    <GuideProvider base={`/${slug}`} userKey={session.isPending ? undefined : (session.data?.id ?? "guest")} guides={GUIDES}>
+    <div style={style} className="flex min-h-screen flex-col overflow-x-clip">
+      {/* overflow-x-clip: full-bleed bands (event hero) may be a scrollbar wider than the page */}
       <TenantHeader slug={slug} tenant={tenant.data} overHero={landing} />
       {/* the landing page draws its own full-bleed hero; inner pages share the site container */}
       <main id="main" className={landing ? "flex-1" : `${CONTAINER} flex-1 pt-28 pb-16`}>
@@ -71,6 +77,7 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
     </div>
+    </GuideProvider>
   );
 }
 
@@ -123,6 +130,7 @@ function TenantHeader({ slug, tenant, overHero }: { slug: string; tenant: Public
           ))}
         </nav>
         <div className="ms-auto hidden items-center gap-1 md:flex">
+          <GuideMenu className={solid ? "text-muted-foreground hover:bg-muted hover:text-foreground" : "text-white/80 hover:bg-white/10 hover:text-white"} />
           <ThemeToggle className={solid ? "hover:bg-muted" : "hover:bg-white/10"} />
           {session.data ? (
             <>
@@ -145,6 +153,7 @@ function TenantHeader({ slug, tenant, overHero }: { slug: string; tenant: Public
           )}
         </div>
         <div className="ms-auto flex items-center gap-1 md:hidden">
+          <GuideMenu className={solid ? "text-muted-foreground hover:bg-muted hover:text-foreground" : "text-white/80 hover:bg-white/10 hover:text-white"} />
           <ThemeToggle className={solid ? "hover:bg-muted" : "hover:bg-white/10"} />
           {session.data && <NotificationBell tenant={slug} inboxHref={`/${slug}/notifications`} resolve={portalLink} className={solid ? "hover:bg-muted" : "hover:bg-white/10"} />}
           <button
