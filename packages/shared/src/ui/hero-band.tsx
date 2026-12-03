@@ -13,9 +13,9 @@ export function HeroBackdrop() {
 }
 
 /** Soft curve from the hero band into the page background. */
-export function HeroCurve() {
+export function HeroCurve({ className = "text-background" }: { /** the colour of what follows the band */ className?: string } = {}) {
   return (
-    <svg aria-hidden viewBox="0 0 1440 80" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-14 w-full text-background sm:h-20">
+    <svg aria-hidden viewBox="0 0 1440 80" preserveAspectRatio="none" className={`absolute inset-x-0 -bottom-px h-14 w-full sm:h-20 ${className}`}>
       <path d="M0 80V40C240 0 480 0 720 20S1200 60 1440 20V80Z" fill="currentColor" />
     </svg>
   );

@@ -35,7 +35,7 @@ function useNow() {
 
 // ─── hero ──────────────────────────────────────────────────────────────────
 
-export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, first = true, bleed = true }: { e: EventDetail; slug: string; image: string | null; title?: string; subtitle?: string; countdown?: boolean; cta: ReactNode; first?: boolean; /** false: inside a box (the panel preview) */ bleed?: boolean }) {
+export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, first = true, bleed = true, next = "none" }: { e: EventDetail; slug: string; image: string | null; title?: string; subtitle?: string; countdown?: boolean; cta: ReactNode; first?: boolean; /** false: inside a box (the panel preview) */ bleed?: boolean; /** background of the row below, so the curve flows into it */ next?: RowBackground }) {
   const st = EVENT_STATUS[e.status];
   return (
     // full-bleed band under the site header (negative margins: direction-free and sticky-safe); the
@@ -103,10 +103,13 @@ export function Hero({ e, slug, image, title, subtitle, countdown = true, cta, f
           )}
         </div>
       </div>
-      <HeroCurve />
+      <HeroCurve className={CURVE[next]} />
     </section>
   );
 }
+
+/** the curve is filled with the colour of the row that follows (soft rows are muted/60 over the page) */
+const CURVE: Record<RowBackground, string> = { none: "text-background", soft: "text-[color-mix(in_oklab,var(--muted)_60%,var(--background))]", brand: "text-background" };
 
 function HeroMeta({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
@@ -224,7 +227,7 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
   if (items.length < 3) return null;
   return (
     // a floating glass pill: it rides on the hero's curve, then stays just under the site header
-    <nav aria-label="بخش‌های این صفحه" className="pointer-events-none sticky top-[4.75rem] z-30 -mt-12 mb-2 flex justify-center px-4">
+    <nav aria-label="بخش‌های این صفحه" className="pointer-events-none sticky top-[4.75rem] z-30 -mt-12 -mb-1 flex justify-center px-4">
       <ul className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-card/85 p-1.5 shadow-[0_18px_40px_-20px_rgb(15_23_42/0.45)] ring-1 ring-border/70 backdrop-blur-xl [scrollbar-width:none]">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">

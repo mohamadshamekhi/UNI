@@ -292,7 +292,7 @@ export default function EventPage() {
               if (only.length === 1 && only[0]!.type === "header") {
                 return (
                   <Fragment key={r.id}>
-                    <Hero e={e} slug={slug} image={heroImage} title={header?.title} subtitle={header?.subtitle} countdown={header?.countdown !== false} cta={cta} first={i === 0} />
+                    <Hero e={e} slug={slug} image={heroImage} title={header?.title} subtitle={header?.subtitle} countdown={header?.countdown !== false} cta={cta} first={i === 0} next={rows[i + 1]?.background} />
                     {i === 0 && <SectionNav items={navItems} />}
                   </Fragment>
                 );
