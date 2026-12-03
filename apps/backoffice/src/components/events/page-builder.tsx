@@ -531,7 +531,7 @@ function LookEditor({ s, onChange }: { s: EventPageSection; onChange: (p: Partia
           {(p) => <Input {...p} value={"title" in s ? (s.title ?? "") : ""} maxLength={120} onChange={(e) => onChange({ title: e.target.value } as Partial<EventPageSection>)} />}
         </Field>
       )}
-      <Field label="روتیتر" hint="خط کوتاه بالای عنوان، مثل «برنامه» یا «چهره‌ها».">
+      <Field label="روتیتر" hint="خط کوتاه بالای عنوان؛ خالی یعنی روتیتر پیش‌فرض همین بخش (مثل «اخبار همایش»).">
         {(p) => <Input {...p} value={s.eyebrow ?? ""} maxLength={80} onChange={(e) => onChange({ eyebrow: e.target.value })} />}
       </Field>
       <Field label="توضیح کوتاه زیر عنوان" className="sm:col-span-2">

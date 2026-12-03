@@ -291,16 +291,17 @@ export function Framed({ id, s, shell, children }: { id: string; s: EventPageSec
 }
 
 /** eyebrow, heading and intro above a block; nothing when the organiser set none */
-function Heading({ look, fallback, headingId }: { look: Look; fallback?: string; headingId?: string }) {
+function Heading({ look, fallback, eyebrow: defaultEyebrow, headingId }: { look: Look; fallback?: string; eyebrow?: string; headingId?: string }) {
   const title = look.title?.trim() || fallback;
-  if (!title && !look.eyebrow && !look.intro) return null;
+  const eyebrow = look.eyebrow?.trim() || defaultEyebrow;
+  if (!title && !eyebrow && !look.intro) return null;
   const center = look.align === "center";
   return (
     <header className={`mb-5 flex flex-col gap-2.5 @md:mb-8 @md:gap-3 ${center ? "items-center text-center" : ""}`}>
-      {look.eyebrow && (
+      {eyebrow && (
         <p className="inline-flex items-center gap-2.5 text-sm font-bold text-primary [.hero-band_&]:text-gold-bright">
           <span aria-hidden className="h-0.5 w-6 rounded-full bg-gold-bright" />
-          {look.eyebrow}
+          {eyebrow}
         </p>
       )}
       {title && (
@@ -313,14 +314,14 @@ function Heading({ look, fallback, headingId }: { look: Look; fallback?: string;
   );
 }
 
-export function Shell({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
+export function Shell({ title, eyebrow, children, className = "" }: { title?: string; /** shown above the heading unless the organiser wrote their own */ eyebrow?: string; children: ReactNode; className?: string }) {
   const headingId = useId();
   const look = useContext(LookContext);
   const named = !!(look.title?.trim() || title);
   const frame = look.variant === "plain" ? "text-inherit!" : "rounded-[1.5rem] bg-card p-5 ring-1 ring-border/60 shadow-[0_1px_0_rgb(15_23_42/0.03),0_30px_60px_-48px_rgb(15_23_42/0.45)] @md:rounded-[2rem] @md:p-7 @2xl:p-9";
   return (
     <section aria-labelledby={named ? headingId : undefined} className={`@container ${frame} ${className}`}>
-      <Heading look={look} fallback={title} headingId={headingId} />
+      <Heading look={look} fallback={title} eyebrow={eyebrow} headingId={headingId} />
       {children}
     </section>
   );
@@ -444,7 +445,7 @@ export function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: strin
 export function Links({ s }: { s: LinksPageSection }) {
   if (!s.items.length) return null;
   return (
-    <Shell title={s.title?.trim() || undefined}>
+    <Shell title={s.title?.trim() || "دسترسی سریع"} eyebrow="پیوندها">
       <ul className="-mx-2 flex flex-col">
         {s.items.map((l, i) => (
           <li key={i} className="border-b border-border/60 last:border-0">
@@ -504,7 +505,7 @@ export function KeyDates({ s }: { s: DatesPageSection }) {
       </span>
     );
   return (
-    <Shell title={s.title?.trim() || "تاریخ‌های مهم"}>
+    <Shell title={s.title?.trim() || "تاریخ‌های مهم"} eyebrow="برنامه‌ی زمانی">
       {/* across: wide columns */}
       <ol className="hidden auto-cols-fr grid-flow-col @3xl:grid">
         {items.map((r) => {
@@ -564,7 +565,7 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
   if (!s.items.length) return null;
   if (s.style === "compact") return <PeopleCompact s={s} slug={slug} eventId={eventId} center={center} />;
   return (
-    <Shell title={s.title?.trim() || "سخنرانان"}>
+    <Shell title={s.title?.trim() || "سخنرانان"} eyebrow="چهره‌های همایش">
       <ul className={`flex flex-wrap gap-x-5 gap-y-8 [&>li]:w-[calc(50%-0.625rem)] @xl:[&>li]:w-[calc(33.333%-0.84rem)] @4xl:[&>li]:w-[calc(25%-0.94rem)] ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const initials = p.name
@@ -619,7 +620,7 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
 /** Small round photos in a row: a committee, the secretaries. */
 function PeopleCompact({ s, slug, eventId, center }: { s: PeoplePageSection; slug: string; eventId: string; center: boolean }) {
   return (
-    <Shell title={s.title?.trim() || undefined}>
+    <Shell title={s.title?.trim() || "ارکان همایش"} eyebrow="چهره‌های همایش">
       <ul className={`flex flex-wrap gap-x-6 gap-y-5 ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const body = (
@@ -660,7 +661,7 @@ export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: s
   const center = useContext(LookContext).align === "center";
   if (!s.items.length) return null;
   return (
-    <Shell title={s.title?.trim() || "حامیان و نمایه‌ها"}>
+    <Shell title={s.title?.trim() || "حامیان و نمایه‌ها"} eyebrow="همراهان ما">
       <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] @xl:[&>li]:w-52 @4xl:[&>li]:w-60 ${center ? "justify-center" : ""}`}>
         {s.items.map((p, i) => {
           const body = p.fileId ? (
@@ -705,7 +706,7 @@ const FILE_KIND: Record<string, { label: string; cls: string }> = {
 export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }> }) {
   if (!s.items.length) return null;
   return (
-    <Shell title={s.title?.trim() || "فایل‌ها"}>
+    <Shell title={s.title?.trim() || "فایل‌ها"} eyebrow="منابع">
       <ul className="flex flex-col gap-2">
         {s.items.map((d, i) => {
           const m = files[d.fileId];
@@ -743,7 +744,7 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
   if (!s.items.length) return null;
   if (s.style === "feed")
     return (
-      <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"}>
+      <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"} eyebrow="اخبار همایش">
         <ol className="flex flex-col gap-10">
           {s.items.map((a, i) => (
             <li key={i}>
@@ -793,7 +794,7 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
     );
   const posterHref = (fileId: string) => fileUrl(slug, eventId, fileId);
   return (
-    <Shell title={s.title?.trim() || "اطلاعیه‌ها"}>
+    <Shell title={s.title?.trim() || "اطلاعیه‌ها"} eyebrow="اخبار همایش">
       <article className={`relative grid gap-6 overflow-hidden rounded-[1.75rem] bg-gradient-to-l from-primary/[0.06] via-transparent to-gold-bright/[0.08] p-4 ring-1 ring-border/60 @lg:items-center @lg:p-5 ${first!.fileId ? "@lg:grid-cols-[13rem_minmax(0,1fr)] @3xl:grid-cols-[19rem_minmax(0,1fr)] @3xl:gap-9" : ""}`}>
         {first!.fileId && (
           <a href={posterHref(first!.fileId)} target="_blank" rel="noopener" aria-label={`پوستر «${first!.title}» در اندازه‌ی کامل`} className="group relative block aspect-[4/3] overflow-hidden rounded-[1.25rem] ring-1 ring-black/5 @lg:aspect-[4/5] @3xl:aspect-[4/3]">
@@ -808,9 +809,9 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
         <div className="flex min-w-0 flex-col gap-3 @lg:py-2">
           <div className="flex items-center gap-3">
             {tile(first!.date, true)}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold tracking-wide text-primary [.hero-band_&]:text-gold-bright">آخرین اطلاعیه</span>
-              {fresh(first!.date) || <span className="text-xs text-muted-foreground tabular">{fmtDate(`${first!.date}T12:00:00Z`)}</span>}
+            <div className="flex flex-col items-start gap-1.5">
+              <span className="text-xs text-muted-foreground tabular">{fmtDate(`${first!.date}T12:00:00Z`)}</span>
+              {fresh(first!.date)}
             </div>
           </div>
           <h3 className="text-xl leading-9 font-black text-balance @3xl:text-[1.75rem] @3xl:leading-[1.5]">{first!.title}</h3>
@@ -856,7 +857,7 @@ export function Stats({ s }: { s: StatsPageSection }) {
   const center = look.align !== "start";
   const cols = s.items.length >= 4 ? "lg:grid-cols-4" : s.items.length === 3 ? "md:grid-cols-3" : "";
   return (
-    <Shell title={s.title?.trim() || undefined}>
+    <Shell title={s.title?.trim() || undefined} eyebrow="در یک نگاه">
       <dl className={`grid grid-cols-2 gap-y-10 ${cols}`}>
         {s.items.map((it, i) => (
           <div key={i} className={`flex flex-col gap-2 px-4 [&:not(:first-child)]:md:border-s [&:not(:first-child)]:md:border-border/70 [.hero-band_&]:border-white/15 ${center ? "items-center text-center" : ""}`}>
@@ -918,7 +919,7 @@ export function Cta({ s, href }: { s: CtaPageSection; href: string | null }) {
 export function FreeText({ s }: { s: TextPageSection }) {
   if (!s.html.trim() && !s.title?.trim()) return null;
   return (
-    <Shell title={s.title?.trim() || undefined}>
+    <Shell title={s.title?.trim() || undefined} eyebrow="درباره‌ی همایش">
       <div className="rich rich-feature text-[1.02rem] [&>p]:max-w-prose" dangerouslySetInnerHTML={{ __html: s.html }} />
     </Shell>
   );
@@ -926,7 +927,7 @@ export function FreeText({ s }: { s: TextPageSection }) {
 
 export function About({ html }: { html: string }) {
   return (
-    <Shell title="درباره رویداد">
+    <Shell title="درباره رویداد" eyebrow="معرفی">
       <div className="rich max-w-prose text-[1.02rem]" dangerouslySetInnerHTML={{ __html: html }} />
     </Shell>
   );
