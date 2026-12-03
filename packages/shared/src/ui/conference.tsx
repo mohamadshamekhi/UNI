@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Users, Video, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Maximize2, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
@@ -772,40 +772,75 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
       </Shell>
     );
   const [first, ...rest] = s.items;
-  const meta = (date: string) => (
-    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <time dateTime={date} className="tabular">
-        {fmtDate(`${date}T12:00:00Z`)}
+  const tile = (date: string, big = false) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    return (
+      <time dateTime={date} className={`flex shrink-0 flex-col items-center justify-center rounded-2xl bg-card leading-none shadow-[0_10px_24px_-18px_rgb(15_23_42/0.6)] ring-1 ring-border/70 ${big ? "size-16" : "size-14"}`}>
+        <span className={`tabular font-black ${big ? "text-2xl" : "text-xl"}`}>{jalali(d, { day: "numeric" })}</span>
+        <span className="mt-1 text-[0.7rem] font-semibold text-muted-foreground">{jalali(d, { month: "long" })}</span>
       </time>
-      {date >= weekAgo && <Badge tone="info">تازه</Badge>}
-    </p>
-  );
-  const poster = (fileId: string, title: string, cls: string) => (
-    <a href={fileUrl(slug, eventId, fileId)} target="_blank" rel="noopener" className={`block shrink-0 overflow-hidden rounded-2xl ring-1 ring-border/60 ${cls}`} aria-label={`پوستر «${title}» در اندازه‌ی کامل`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={fileUrl(slug, eventId, fileId)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 hover:scale-105 motion-reduce:transform-none" />
-    </a>
-  );
+    );
+  };
+  const fresh = (date: string) =>
+    date >= weekAgo && (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+        <span aria-hidden className="relative flex size-2">
+          <span className="absolute inset-0 rounded-full bg-emerald-500 motion-safe:animate-ping" />
+          <span className="relative size-2 rounded-full bg-emerald-500" />
+        </span>
+        تازه
+      </span>
+    );
+  const posterHref = (fileId: string) => fileUrl(slug, eventId, fileId);
   return (
     <Shell title={s.title?.trim() || "اطلاعیه‌ها"}>
-      <article className="grid gap-6 @lg:grid-cols-[12rem_minmax(0,1fr)] @lg:items-center @3xl:grid-cols-[20rem_minmax(0,1fr)] @3xl:gap-10">
-        {first!.fileId && poster(first!.fileId, first!.title, "aspect-[4/3] w-full @lg:aspect-square @3xl:aspect-[4/3]")}
-        <div className={`min-w-0 ${first!.fileId ? "" : "@lg:col-span-2"}`}>
-          {meta(first!.date)}
-          <h3 className="mt-2 text-xl leading-9 font-black text-balance @3xl:text-3xl @3xl:leading-[1.45]">{first!.title}</h3>
-          {first!.body && <p className="mt-3 max-w-xl leading-8 whitespace-pre-line text-muted-foreground @3xl:text-[1.05rem]">{first!.body}</p>}
+      <article className={`relative grid gap-6 overflow-hidden rounded-[1.75rem] bg-gradient-to-l from-primary/[0.06] via-transparent to-gold-bright/[0.08] p-4 ring-1 ring-border/60 @lg:items-center @lg:p-5 ${first!.fileId ? "@lg:grid-cols-[13rem_minmax(0,1fr)] @3xl:grid-cols-[19rem_minmax(0,1fr)] @3xl:gap-9" : ""}`}>
+        {first!.fileId && (
+          <a href={posterHref(first!.fileId)} target="_blank" rel="noopener" aria-label={`پوستر «${first!.title}» در اندازه‌ی کامل`} className="group relative block aspect-[4/3] overflow-hidden rounded-[1.25rem] ring-1 ring-black/5 @lg:aspect-[4/5] @3xl:aspect-[4/3]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={posterHref(first!.fileId)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transform-none" />
+            <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+            <span aria-hidden className="absolute bottom-3 end-3 grid size-9 place-items-center rounded-full bg-white/90 text-[#0b1f52] opacity-0 shadow-lg transition-opacity duration-300 group-hover:opacity-100">
+              <Maximize2 className="size-4" />
+            </span>
+          </a>
+        )}
+        <div className="flex min-w-0 flex-col gap-3 @lg:py-2">
+          <div className="flex items-center gap-3">
+            {tile(first!.date, true)}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold tracking-wide text-primary [.hero-band_&]:text-gold-bright">آخرین اطلاعیه</span>
+              {fresh(first!.date) || <span className="text-xs text-muted-foreground tabular">{fmtDate(`${first!.date}T12:00:00Z`)}</span>}
+            </div>
+          </div>
+          <h3 className="text-xl leading-9 font-black text-balance @3xl:text-[1.75rem] @3xl:leading-[1.5]">{first!.title}</h3>
+          {first!.body && <p className="max-w-xl leading-8 whitespace-pre-line text-muted-foreground @3xl:text-[1.05rem]">{first!.body}</p>}
+          {first!.fileId && (
+            <a href={posterHref(first!.fileId)} target="_blank" rel="noopener" className="mt-1 inline-flex w-fit items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-on-primary transition-transform hover:-translate-y-0.5 motion-reduce:transform-none">
+              مشاهده‌ی پوستر
+              <ArrowLeft aria-hidden className="size-4" />
+            </a>
+          )}
         </div>
       </article>
       {rest.length > 0 && (
-        <ol className="mt-6 flex flex-col divide-y divide-border/70 border-t border-border/70">
+        <ol className="mt-5 flex flex-col gap-2">
           {rest.map((a, i) => (
-            <li key={i} className="flex gap-4 py-5">
-              {a.fileId && poster(a.fileId, a.title, "size-16")}
-              <div className="min-w-0 flex-1">
-                {meta(a.date)}
-                <h3 className="mt-1 leading-7 font-bold">{a.title}</h3>
+            <li key={i} className="flex items-start gap-4 rounded-2xl p-3 transition-colors hover:bg-muted/50">
+              {tile(a.date)}
+              <div className="min-w-0 flex-1 pt-1">
+                <h3 className="flex flex-wrap items-center gap-2 leading-7 font-bold">
+                  {a.title}
+                  {fresh(a.date)}
+                </h3>
                 {a.body && <p className="mt-1 text-sm leading-7 whitespace-pre-line text-muted-foreground">{a.body}</p>}
               </div>
+              {a.fileId && (
+                <a href={posterHref(a.fileId)} target="_blank" rel="noopener" aria-label={`پوستر «${a.title}»`} className="block size-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-border/60">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={posterHref(a.fileId)} alt="" loading="lazy" className="size-full object-cover" />
+                </a>
+              )}
             </li>
           ))}
         </ol>
