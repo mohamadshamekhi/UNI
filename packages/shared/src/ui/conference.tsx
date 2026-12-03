@@ -331,46 +331,65 @@ export function Shell({ title, children, className = "" }: { title?: string; chi
 /** The event's facts as one spec bar: hairline-separated cells that wrap cleanly at any width. */
 export function Facts({ e }: { e: EventDetail }) {
   const pct = e.capacity ? Math.min(100, Math.round((e.taken / e.capacity) * 100)) : null;
+  const start = new Date(e.startsAt);
+  const end = new Date(e.endsAt);
+  const time = (d: Date) => jalali(d, { hour: "2-digit", minute: "2-digit" });
+  // assembled by hand: the browser's own order for a Persian long date is not the natural one
+  const longDay = (d: Date) => `${jalali(d, { weekday: "long" })} ${jalali(d, { day: "numeric" })} ${jalali(d, { month: "long" })} ${jalali(d, { year: "numeric" })}`;
+  const sameDay = tehranDay(start) === tehranDay(end);
   return (
-    <dl data-guide="event-info" className="grid grid-cols-1 gap-px overflow-hidden rounded-[2rem] bg-border/60 ring-1 ring-border/60 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
-      <Fact icon={CalendarDays} label="زمان برگزاری">
-        {fmtDateTime(e.startsAt)}
-        <span className="block text-sm font-normal text-muted-foreground">تا {fmtDateTime(e.endsAt)}</span>
+    <dl data-guide="event-info" className="grid grid-cols-1 gap-px overflow-hidden rounded-[2rem] bg-border/60 shadow-[0_30px_60px_-48px_rgb(15_23_42/0.45)] ring-1 ring-border/60 @md:grid-cols-2 @md:@max-3xl:[&>div:last-child:nth-child(odd)]:col-span-2 @3xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+      <Fact icon={CalendarDays} tone="from-blue-500/15 to-indigo-500/15 text-primary" label="زمان برگزاری" note={sameDay ? `ساعت ${time(start)} تا ${time(end)}` : `تا ${longDay(end)}، ساعت ${time(end)}`}>
+        {longDay(start)}
       </Fact>
-      {e.location && <Fact icon={MapPin} label="مکان">{e.location}</Fact>}
+      {e.location && (
+        <Fact icon={MapPin} tone="from-rose-500/15 to-orange-500/15 text-rose-600 dark:text-rose-300" label="مکان">
+          {e.location}
+        </Fact>
+      )}
       {e.onlineUrl && (
-        <Fact icon={Video} label="برخط">
+        <Fact icon={Video} tone="from-violet-500/15 to-fuchsia-500/15 text-violet-600 dark:text-violet-300" label="شرکت برخط" note={e.onlineUrl === "registered-only" ? "پیوند ورود پس از ثبت‌نام نمایش داده می‌شود" : undefined}>
           {e.onlineUrl === "registered-only" ? (
-            <span className="text-sm font-normal text-muted-foreground">پیوند پس از ثبت‌نام نمایش داده می‌شود</span>
+            "آنلاین برگزار می‌شود"
           ) : (
-            <a href={e.onlineUrl} target="_blank" rel="noopener noreferrer" dir="ltr" className="text-sm break-all text-primary underline">
-              {e.onlineUrl}
+            <a href={e.onlineUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline">
+              ورود به جلسه‌ی برخط
+              <ExternalLink aria-hidden className="size-4" />
             </a>
           )}
         </Fact>
       )}
       {e.capacity && (
-        <Fact icon={Users} label="ظرفیت">
+        <Fact icon={Users} tone="from-emerald-500/15 to-teal-500/15 text-emerald-600 dark:text-emerald-300" label="ظرفیت" note={`${fmtNum(Math.max(0, e.capacity - e.taken))} جای خالی`}>
           {fmtNum(e.taken)} از {fmtNum(e.capacity)} نفر
-          <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted">
+          <span aria-hidden className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-muted">
             <span className="block h-full rounded-full bg-gradient-to-l from-primary to-gold-bright" style={{ width: `${pct}%` }} />
           </span>
         </Fact>
       )}
-      <Fact icon={Wallet} label="هزینه">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</Fact>
-      {e.registrationDeadline && <Fact icon={Clock} label="مهلت ثبت‌نام">{fmtDateTime(e.registrationDeadline)}</Fact>}
+      <Fact icon={Wallet} tone="from-amber-500/20 to-yellow-500/15 text-amber-600 dark:text-amber-300" label="هزینه‌ی شرکت" note={e.feeAmount ? "پرداخت برخط هنگام ثبت‌نام" : "ثبت‌نام بدون هزینه است"}>
+        {e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}
+      </Fact>
+      {e.registrationDeadline && (
+        <Fact icon={Clock} tone="from-sky-500/15 to-cyan-500/15 text-sky-600 dark:text-sky-300" label="مهلت ثبت‌نام" note={`ساعت ${time(new Date(e.registrationDeadline))}`}>
+          {longDay(new Date(e.registrationDeadline))}
+        </Fact>
+      )}
     </dl>
   );
 }
 
-function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+function Fact({ icon: Icon, tone, label, note, children }: { icon: LucideIcon; tone: string; label: string; note?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 bg-card p-6">
-      <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon aria-hidden className="size-4 text-primary" />
-        {label}
-      </dt>
-      <dd className="text-[1.05rem] leading-7 font-bold tabular">{children}</dd>
+    <div className="group flex gap-4 bg-card p-5 transition-colors hover:bg-muted/30 @md:p-6">
+      <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br ${tone} transition-transform duration-300 group-hover:-translate-y-0.5 motion-reduce:transform-none`}>
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
+        <dd className="mt-1 text-[1.02rem] leading-7 font-black tabular">{children}</dd>
+        {note && <dd className="mt-0.5 text-xs leading-6 text-muted-foreground tabular">{note}</dd>}
+      </div>
     </div>
   );
 }
