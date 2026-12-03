@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # One image for the whole monorepo: the API, the site (web) and the panel (backoffice) are built
 # once; docker compose starts each with its own command.
 #
