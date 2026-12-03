@@ -1,0 +1,36 @@
+# One image for the whole monorepo: the API, the site (web) and the panel (backoffice) are built
+# once; docker compose starts each with its own command.
+#
+# NEXT_PUBLIC_* values are baked into the Next.js builds, so the public addresses are build args.
+FROM node:24-alpine AS build
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+ARG NEXT_PUBLIC_PORTAL_URL
+ARG NEXT_PUBLIC_BACKOFFICE_URL
+ARG TENANT_BASE_DOMAIN
+ENV NEXT_PUBLIC_PORTAL_URL=$NEXT_PUBLIC_PORTAL_URL \
+    NEXT_PUBLIC_BACKOFFICE_URL=$NEXT_PUBLIC_BACKOFFICE_URL \
+    TENANT_BASE_DOMAIN=$TENANT_BASE_DOMAIN \
+    NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_NPM_REGISTRY=$NPM_REGISTRY \
+    npm_config_registry=$NPM_REGISTRY
+RUN corepack enable
+WORKDIR /app
+# dependencies first, so code changes reuse the cached install
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/backoffice/package.json apps/backoffice/
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm --filter @uni/api build \
+ && pnpm --filter @uni/web build \
+ && pnpm --filter @uni/backoffice build
+
+FROM node:24-alpine
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && apk add --no-cache tini
+WORKDIR /app
+COPY --from=build /app /app
+USER node
+ENTRYPOINT ["/sbin/tini", "--"]

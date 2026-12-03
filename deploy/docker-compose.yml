@@ -1,0 +1,107 @@
+# Production stack. Everything runs on its own Docker network; only the three web apps listen on the
+# host, and only on 127.0.0.1 — the server's existing nginx puts them on their domains.
+# Ports 18100–18102 are chosen so they don't clash with the other project on the server, and every
+# container has a memory cap, so this stack can never starve the other project of RAM.
+name: uni
+
+x-app: &app
+  image: uni-app:latest
+  restart: unless-stopped
+  env_file: .env
+  networks: [uni]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: uni_owner
+      POSTGRES_PASSWORD: ${UNI_OWNER_PASSWORD}
+      POSTGRES_DB: uni
+      UNI_APP_PASSWORD: ${UNI_APP_PASSWORD}
+      UNI_SYSTEM_PASSWORD: ${UNI_SYSTEM_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uni_owner -d uni"]
+      interval: 5s
+      retries: 20
+    networks: [uni]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    networks: [uni]
+
+  minio:
+    image: docker.arvancloud.ir/minio/minio:latest
+    restart: unless-stopped
+    mem_limit: 256m
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes: [minio-data:/data]
+    networks: [uni]
+
+  # virus scan for uploads (required in production); needs ~1.5 GB RAM and a few minutes on first start
+  clamav:
+    image: clamav/clamav-debian:stable
+    restart: unless-stopped
+    mem_limit: 1600m
+    volumes: [clamav-data:/var/lib/clamav]
+    networks: [uni]
+
+  # one-shot: apply migrations, then create the first platform admin (safe to run on every update)
+  migrate:
+    <<: *app
+    restart: "no"
+    working_dir: /app/apps/api
+    command: ["sh", "-c", "node dist/database/migrate.js && node dist/database/seed.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    working_dir: /app/apps/api
+    command: ["node", "dist/main.js"]
+    environment: { PORT: "4000", NODE_OPTIONS: "--max-old-space-size=384" }
+    mem_limit: 512m
+    ports: ["127.0.0.1:18100:4000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+      minio: { condition: service_started }
+      clamav: { condition: service_started }
+
+  web:
+    <<: *app
+    working_dir: /app/apps/web
+    command: ["node_modules/.bin/next", "start", "--port", "3000"]
+    environment: { API_URL: "http://api:4000", NODE_OPTIONS: "--max-old-space-size=320" }
+    mem_limit: 448m
+    ports: ["127.0.0.1:18101:3000"]
+    depends_on: [api]
+
+  backoffice:
+    <<: *app
+    working_dir: /app/apps/backoffice
+    command: ["node_modules/.bin/next", "start", "--port", "3001"]
+    environment: { API_URL: "http://api:4000", NODE_OPTIONS: "--max-old-space-size=320" }
+    mem_limit: 448m
+    ports: ["127.0.0.1:18102:3001"]
+    depends_on: [api]
+
+networks:
+  uni: {}
+
+volumes:
+  pg-data: {}
+  redis-data: {}
+  minio-data: {}
+  clamav-data: {}
