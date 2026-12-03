@@ -617,14 +617,20 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
           </aside>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button loading={saving} onClick={() => void save()} disabled={!dirty} data-guide="event-page-save">
-            ذخیره صفحه
-          </Button>
-          <Button variant="ghost" onClick={reset}>
-            بازگشت به چیدمان پیش‌فرض
-          </Button>
-          {dirty && <span className="text-sm text-warning">تغییرات ذخیره نشده‌اند.</span>}
+        {/* floating save bar: always within reach while arranging a long page */}
+        <div className="pointer-events-none sticky bottom-5 z-40 flex justify-center">
+          <div role="region" aria-label="ذخیره صفحه" className={`pointer-events-auto flex items-center gap-2 rounded-full bg-card/90 p-1.5 ps-4 shadow-[0_20px_50px_-20px_rgb(15_23_42/0.55)] ring-1 backdrop-blur-xl transition-colors ${dirty ? "ring-warning/40" : "ring-border"}`}>
+            <span aria-live="polite" className="flex items-center gap-2 text-sm whitespace-nowrap">
+              <span aria-hidden className={`size-2 rounded-full ${dirty ? "bg-warning motion-safe:animate-pulse" : "bg-success"}`} />
+              {dirty ? "تغییرات ذخیره نشده‌اند" : "همه‌چیز ذخیره شده است"}
+            </span>
+            <Button variant="ghost" size="sm" className="rounded-full" onClick={reset}>
+              چیدمان پیش‌فرض
+            </Button>
+            <Button loading={saving} onClick={() => void save()} disabled={!dirty} className="rounded-full px-6" data-guide="event-page-save">
+              ذخیره صفحه
+            </Button>
+          </div>
         </div>
       </fieldset>
     </div>
