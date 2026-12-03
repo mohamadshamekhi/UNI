@@ -2,8 +2,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SectionPreview } from "./page-preview";
-import { ArrowDown, ArrowRight, ArrowUp, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, RotateCcw, Save, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
 import { Button } from "@uni/shared/ui/button";
@@ -250,6 +250,18 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
       setSaving(false);
     }
   };
+
+  // Ctrl/⌘+S saves the page
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (dirty && !saving) void save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const reset = () => {
     if (!window.confirm("چیدمان به حالت پیش‌فرض برگردد؟ بخش‌های افزوده (مثل بنر) حذف می‌شوند.")) return;
@@ -617,19 +629,44 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
           </aside>
         </div>
 
-        {/* floating save bar: always within reach while arranging a long page */}
+        {/* floating save bar: always within reach while arranging a long page (also Ctrl/⌘+S) */}
         <div className="pointer-events-none sticky bottom-5 z-40 flex justify-center">
-          <div role="region" aria-label="ذخیره صفحه" className={`pointer-events-auto flex items-center gap-2 rounded-full bg-card/90 p-1.5 ps-4 shadow-[0_20px_50px_-20px_rgb(15_23_42/0.55)] ring-1 backdrop-blur-xl transition-colors ${dirty ? "ring-warning/40" : "ring-border"}`}>
-            <span aria-live="polite" className="flex items-center gap-2 text-sm whitespace-nowrap">
-              <span aria-hidden className={`size-2 rounded-full ${dirty ? "bg-warning motion-safe:animate-pulse" : "bg-success"}`} />
-              {dirty ? "تغییرات ذخیره نشده‌اند" : "همه‌چیز ذخیره شده است"}
+          <div role="region" aria-label="ذخیره صفحه" className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-[0_24px_60px_-24px_rgb(15_23_42/0.6)] ring-1 ring-border/80 backdrop-blur-xl">
+            <span
+              aria-live="polite"
+              className={`inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-xs font-bold whitespace-nowrap transition-colors ${dirty ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}
+            >
+              {dirty ? (
+                <span aria-hidden className="relative flex size-2">
+                  <span className="absolute inset-0 rounded-full bg-amber-500 motion-safe:animate-ping" />
+                  <span className="relative size-2 rounded-full bg-amber-500" />
+                </span>
+              ) : (
+                <Check aria-hidden className="size-3.5" strokeWidth={3} />
+              )}
+              {dirty ? "تغییرات ذخیره نشده" : "ذخیره شده"}
             </span>
-            <Button variant="ghost" size="sm" className="rounded-full" onClick={reset}>
-              چیدمان پیش‌فرض
-            </Button>
-            <Button loading={saving} onClick={() => void save()} disabled={!dirty} className="rounded-full px-6" data-guide="event-page-save">
-              ذخیره صفحه
-            </Button>
+            <span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
+            <button
+              type="button"
+              onClick={reset}
+              title="بازگشت به چیدمان پیش‌فرض"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <RotateCcw aria-hidden className="size-3.5" />
+              پیش‌فرض
+            </button>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={!dirty || saving}
+              title="ذخیره (Ctrl+S)"
+              data-guide="event-page-save"
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-l from-primary to-[#5b4bdb] px-5 text-sm font-bold text-white shadow-[0_10px_24px_-10px] shadow-primary transition hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:from-muted-foreground/40 disabled:to-muted-foreground/40 disabled:shadow-none motion-reduce:transform-none"
+            >
+              {saving ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Save aria-hidden className="size-4" />}
+              {saving ? "در حال ذخیره…" : "ذخیره صفحه"}
+            </button>
           </div>
         </div>
       </fieldset>
