@@ -884,7 +884,7 @@ export function FreeText({ s }: { s: TextPageSection }) {
   if (!s.html.trim() && !s.title?.trim()) return null;
   return (
     <Shell title={s.title?.trim() || undefined}>
-      <div className="rich max-w-prose text-[1.02rem]" dangerouslySetInnerHTML={{ __html: s.html }} />
+      <div className="rich rich-feature text-[1.02rem] [&>p]:max-w-prose" dangerouslySetInnerHTML={{ __html: s.html }} />
     </Shell>
   );
 }
