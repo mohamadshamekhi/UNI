@@ -555,34 +555,39 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
             .map((w) => w[0])
             .join("‌");
           const body = (
-            <>
-              <span className="relative block aspect-[4/5] overflow-hidden rounded-[1.5rem] bg-gradient-to-br from-[#0b2a6f] via-[#3b3bb3] to-[#7b5cff] ring-1 ring-border/60">
-                {p.fileId ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={fileUrl(slug, eventId, p.fileId)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transform-none" />
-                ) : (
-                  <span aria-hidden className="grid size-full place-items-center text-4xl font-black text-white/90">
-                    {initials}
-                  </span>
-                )}
-                {p.link && (
-                  <span aria-hidden className="absolute top-3 end-3 grid size-8 place-items-center rounded-full bg-white/90 text-[#0b1f52] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                    <ExternalLink className="size-4" />
-                  </span>
-                )}
+            <span className="relative block aspect-[4/5] overflow-hidden rounded-[1.75rem] bg-[#0b1f52] shadow-[0_30px_60px_-40px_rgb(15_23_42/0.7)] ring-1 ring-border/60">
+              {p.fileId ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={fileUrl(slug, eventId, p.fileId)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none" />
+              ) : (
+                // no photo: a designed placeholder in the brand band's look, initials in a ring
+                <span aria-hidden className="hero-band absolute inset-0 grid place-items-center pb-20">
+                  <span className="grid-lines absolute inset-0 opacity-60" />
+                  <span className="aurora aurora-2 -end-10 -top-10 size-48 opacity-70" />
+                  <span className="relative grid size-24 place-items-center rounded-full bg-white/10 text-3xl font-black text-white ring-1 ring-white/25 backdrop-blur">{initials}</span>
+                </span>
+              )}
+              {/* the name reads on the picture whatever its colours */}
+              <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#050f29]/95 via-[#050f29]/45 to-transparent transition-opacity duration-500 group-hover:opacity-100 [@media(hover:hover)]:opacity-90" />
+              <span className={`absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-5 text-white ${center ? "items-center text-center" : ""}`}>
+                {p.role && <span className="w-fit rounded-full bg-gold-bright/90 px-2.5 py-0.5 text-[0.72rem] leading-5 font-bold text-[#1a1440]">{p.role}</span>}
+                <span className="text-lg leading-8 font-black text-balance @4xl:text-xl">{p.name}</span>
               </span>
-              <span className="mt-4 block text-[1.05rem] leading-7 font-bold @4xl:text-lg">{p.name}</span>
-              {p.role && <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">{p.role}</span>}
-            </>
+              {p.link && (
+                <span aria-hidden className="absolute top-4 end-4 grid size-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 backdrop-blur transition-colors group-hover:bg-white group-hover:text-[#0b1f52]">
+                  <ExternalLink className="size-4" />
+                </span>
+              )}
+            </span>
           );
           return (
-            <li key={i} className={center ? "text-center" : ""}>
+            <li key={i}>
               {p.link ? (
-                <a href={p.link} target="_blank" rel="noopener noreferrer" className="group block rounded-[1.5rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                <a href={p.link} target="_blank" rel="noopener noreferrer" aria-label={p.role ? `${p.name}، ${p.role}` : p.name} className="group block rounded-[1.75rem] transition-transform duration-500 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary motion-reduce:transform-none">
                   {body}
                 </a>
               ) : (
-                <div className="group">{body}</div>
+                <div className="group transition-transform duration-500 hover:-translate-y-1 motion-reduce:transform-none">{body}</div>
               )}
             </li>
           );
