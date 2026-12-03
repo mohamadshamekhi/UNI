@@ -379,7 +379,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
   const r = selectedRow >= 0 ? rows[selectedRow]! : null;
 
   return (
-    <div className="flex flex-col gap-5" data-guide="event-page-builder">
+    <div className="flex flex-col gap-5" data-guide="event-page-builder" data-wide-page>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-7 text-muted-foreground">
           صفحه همان‌طور که در سایت دیده می‌شود جلوی شماست. اجزا را از جعبه‌ی «اجزای صفحه» به هر ستونی بکشید، روی هر بخش بزنید تا تنظیمات و محتوایش کنارش باز شود، و با نشان «ردیف» بالای هر ردیف ستون‌ها، زمینه و عرض آن را تعیین کنید.
