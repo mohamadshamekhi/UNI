@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # One image for the whole monorepo: the API, the site (web) and the panel (backoffice) are built
 # once; docker compose starts each with its own command.
 #
@@ -12,7 +13,12 @@ ENV NEXT_PUBLIC_PORTAL_URL=$NEXT_PUBLIC_PORTAL_URL \
     TENANT_BASE_DOMAIN=$TENANT_BASE_DOMAIN \
     NEXT_TELEMETRY_DISABLED=1 \
     COREPACK_NPM_REGISTRY=$NPM_REGISTRY \
-    npm_config_registry=$NPM_REGISTRY
+    npm_config_registry=$NPM_REGISTRY \
+    npm_config_fetch_timeout=600000 \
+    npm_config_fetch_retries=6 \
+    npm_config_fetch_retry_mintimeout=20000 \
+    npm_config_fetch_retry_maxtimeout=120000 \
+    npm_config_network_concurrency=8
 RUN corepack enable
 WORKDIR /app
 # dependencies first, so code changes reuse the cached install
@@ -21,7 +27,9 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/backoffice/package.json apps/backoffice/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile
+# slow or flaky internet: long timeouts and retries above, and the package store is cached between
+# builds, so a failed or repeated build does not download everything again
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm --filter @uni/api build \
  && pnpm --filter @uni/web build \
