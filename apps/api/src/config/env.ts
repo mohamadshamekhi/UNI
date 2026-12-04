@@ -37,6 +37,11 @@ const schema = z.object({
   CLAMAV_PORT: z.coerce.number().int().default(3310),
 
   SMS_PROVIDER: z.enum(['console', 'memory']).default('console'),
+  /** No real SMS gateway: return the OTP code in the API response so the UI can show it (demo/staging only). */
+  OTP_EXPOSE_CODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Abuse limits per client IP (AUTH-02); raise behind NAT-heavy campus networks. */
   OTP_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(30),
   LOGIN_IP_LIMIT_PER_15MIN: z.coerce.number().int().positive().default(50),

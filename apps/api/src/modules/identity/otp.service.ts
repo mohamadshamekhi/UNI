@@ -72,8 +72,9 @@ export class OtpService {
     });
 
     await this.sms.send({ to: mobile, text: `کد تأیید شما: ${code}\nاین کد را در اختیار دیگران قرار ندهید.`, tenantId });
-    // no SMS gateway in local development: echo the code so the UI can show it
-    if (this.env.NODE_ENV === 'development' && this.env.SMS_PROVIDER === 'console') return { ...response, devCode: code };
+    // no SMS gateway: echo the code so the UI can show it (local dev, or OTP_EXPOSE_CODE=true on a demo server)
+    const expose = this.env.SMS_PROVIDER === 'console' && (this.env.NODE_ENV === 'development' || this.env.OTP_EXPOSE_CODE);
+    if (expose) return { ...response, devCode: code };
     return response;
   }
 
