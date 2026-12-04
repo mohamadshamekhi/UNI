@@ -51,7 +51,7 @@ services:
 
   # virus scan for uploads (required in production); needs ~1.5 GB RAM and a few minutes on first start
   clamav:
-    image: docker.arvancloud.ir/clamav/clamav-debian:stable
+    image: docker.arvancloud.ir/clamav/clamav:stable
     restart: unless-stopped
     mem_limit: 1600m
     volumes: [clamav-data:/var/lib/clamav]
