@@ -11,14 +11,14 @@ ENV NEXT_PUBLIC_PORTAL_URL=$NEXT_PUBLIC_PORTAL_URL \
     NEXT_PUBLIC_BACKOFFICE_URL=$NEXT_PUBLIC_BACKOFFICE_URL \
     TENANT_BASE_DOMAIN=$TENANT_BASE_DOMAIN \
     NEXT_TELEMETRY_DISABLED=1 \
-    COREPACK_NPM_REGISTRY=$NPM_REGISTRY \
     npm_config_registry=$NPM_REGISTRY \
     npm_config_fetch_timeout=600000 \
     npm_config_fetch_retries=6 \
     npm_config_fetch_retry_mintimeout=20000 \
     npm_config_fetch_retry_maxtimeout=120000 \
     npm_config_network_concurrency=8
-RUN corepack enable
+# pnpm from the (mirrored) npm registry; corepack's own download and signature check fail behind mirrors
+RUN npm install -g pnpm@11.6.0
 WORKDIR /app
 # dependencies first, so code changes reuse the cached install
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
@@ -36,7 +36,7 @@ RUN pnpm --filter @uni/api build \
 
 FROM node:24-alpine
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable && apk add --no-cache tini
+RUN apk add --no-cache tini
 WORKDIR /app
 COPY --from=build /app /app
 USER node
