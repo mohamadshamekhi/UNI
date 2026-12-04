@@ -2,7 +2,10 @@
 # once; docker compose starts each with its own command.
 #
 # NEXT_PUBLIC_* values are baked into the Next.js builds, so the public addresses are build args.
-FROM node:24-alpine AS build
+# base image: Docker Hub by default; on servers in Iran use the Arvan mirror:
+#   --build-arg NODE_IMAGE=docker.arvancloud.ir/node:24-alpine
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE} AS build
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 ARG NEXT_PUBLIC_PORTAL_URL
 ARG NEXT_PUBLIC_BACKOFFICE_URL
@@ -34,7 +37,7 @@ RUN pnpm --filter @uni/api build \
  && pnpm --filter @uni/web build \
  && pnpm --filter @uni/backoffice build
 
-FROM node:24-alpine
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN apk add --no-cache tini
 WORKDIR /app
