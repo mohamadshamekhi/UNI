@@ -12,7 +12,7 @@ x-app: &app
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: docker.arvancloud.ir/postgres:17-alpine
     restart: unless-stopped
     mem_limit: 768m
     environment:
@@ -31,7 +31,7 @@ services:
     networks: [uni]
 
   redis:
-    image: redis:7-alpine
+    image: docker.arvancloud.ir/redis:7-alpine
     restart: unless-stopped
     mem_limit: 128m
     command: ["redis-server", "--appendonly", "yes"]
@@ -51,7 +51,7 @@ services:
 
   # virus scan for uploads (required in production); needs ~1.5 GB RAM and a few minutes on first start
   clamav:
-    image: clamav/clamav-debian:stable
+    image: docker.arvancloud.ir/clamav/clamav-debian:stable
     restart: unless-stopped
     mem_limit: 1600m
     volumes: [clamav-data:/var/lib/clamav]
