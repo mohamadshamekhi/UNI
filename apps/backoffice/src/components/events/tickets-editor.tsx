@@ -193,7 +193,7 @@ function Tickets({ slug, eventId }: { slug: string; eventId: string }) {
       {!rows.length && !draft ? (
         <p className="rounded-xl bg-muted/50 p-6 text-center text-sm text-muted-foreground">گروهی تعریف نشده است.</p>
       ) : (
-        <ul className="mt-4 grid gap-3 @3xl:grid-cols-2">
+        <ul className="mt-4 grid gap-3 xl:grid-cols-2">
           {rows.map((t) => {
             const left = t.capacity === null ? null : Math.max(0, t.capacity - t.sold);
             return (
