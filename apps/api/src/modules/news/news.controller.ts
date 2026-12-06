@@ -203,6 +203,18 @@ class AttendanceBody {
   @IsBoolean() attended: boolean;
 }
 
+/** A badge scanned at the gate, at a workshop door or at the lunch table (EVT-12). */
+class ScanBody {
+  @IsString() @MaxLength(32) code: string;
+}
+
+class CheckinBody {
+  @IsString() @MaxLength(32) code: string;
+  @IsIn(['entry', 'workshop', 'addon']) kind: 'entry' | 'workshop' | 'addon';
+  @IsOptional() @IsUUID() refId?: string;
+  @IsOptional() @IsString() @MaxLength(200) note?: string;
+}
+
 async function sendFile(res: Response, files: FilesService, file: Parameters<FilesService['read']>[0], cache: string, download = false) {
   const data = await files.read(file);
   res.setHeader('Content-Type', file.mimeType);
@@ -416,6 +428,12 @@ export class EventsController {
     return this.events.quote(id, body);
   }
 
+  /** My entry badge for this conference, mine and my companions' (EVT-12). */
+  @Get('events/:id/badge')
+  badge(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.badge(id);
+  }
+
   @Get('me/event-registrations')
   mine() {
     return this.events.mine();
@@ -595,6 +613,35 @@ export class EventsAdminController {
   @Delete('events/:id/addons/:addonId')
   deleteAddon(@Param('id', ParseUUIDPipe) id: string, @Param('addonId', ParseUUIDPipe) addonId: string) {
     return this.events.removeAddon(id, addonId);
+  }
+
+  /** Who this badge belongs to and what they may be given (EVT-12). */
+  @Post('events/:id/scan')
+  @HttpCode(200)
+  scan(@Param('id', ParseUUIDPipe) id: string, @Body() body: ScanBody) {
+    return this.events.scan(id, body.code);
+  }
+
+  @Post('events/:id/checkin')
+  @HttpCode(200)
+  checkin(@Param('id', ParseUUIDPipe) id: string, @Body() body: CheckinBody) {
+    return this.events.checkin(id, body);
+  }
+
+  @Get('events/:id/checkins')
+  checkins(@Param('id', ParseUUIDPipe) id: string, @Query('limit') limit?: string) {
+    return this.events.checkinLog(id, Number(limit) || 50);
+  }
+
+  @Delete('event-checkins/:id')
+  removeCheckin(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.removeCheckin(id);
+  }
+
+  /** Every badge of the event, for printing before the doors open. */
+  @Get('events/:id/badges')
+  badges(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.badges(id);
   }
 
   @Post('event-registrations/:id/attendance')

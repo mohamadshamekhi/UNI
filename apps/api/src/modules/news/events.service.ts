@@ -7,6 +7,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
 import {
   eventAddons,
+  eventCheckins,
   eventCompanions,
   eventDays,
   eventDiscounts,
@@ -545,6 +546,273 @@ export class EventsService implements OnModuleInit {
       if (!ACTIVE.includes(r.status)) throw new AppError('INVALID_STATE_TRANSITION');
       await tx.update(eventRegistrations).set({ attendedAt: attended ? new Date() : null }).where(eq(eventRegistrations.id, r.id));
       return { id: r.id, attended };
+    });
+  }
+
+  // ── EVT-12: the entry badge and the door ──────────────────────────────────
+
+  /** Today in Tehran as YYYY-MM-DD: the day a gate scan belongs to. */
+  private tehranDay(at = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(at);
+  }
+
+  /**
+   * Everything printed on the badges of one registration: the participant and each companion,
+   * with the group they took, the workshops they sit in and the meals or beds they hold.
+   */
+  private async badgeOf(tx: Executor, e: EventRow, r: typeof eventRegistrations.$inferSelect) {
+    const [items, guests, owner, home, workshops, addons, days, scans] = await Promise.all([
+      tx.select().from(registrationItems).where(eq(registrationItems.registrationId, r.id)),
+      tx.select().from(eventCompanions).where(eq(eventCompanions.registrationId, r.id)).orderBy(asc(eventCompanions.createdAt)),
+      this.db.sys.select({ fullName: users.fullName }).from(users).where(eq(users.id, r.userId)).limit(1),
+      r.homeTenantId ? this.db.sys.select({ nameFa: tenants.nameFa }).from(tenants).where(eq(tenants.id, r.homeTenantId)).limit(1) : Promise.resolve([]),
+      tx.select().from(eventWorkshops).where(eq(eventWorkshops.eventId, e.id)),
+      tx.select().from(eventAddons).where(eq(eventAddons.eventId, e.id)),
+      tx.select().from(eventDays).where(eq(eventDays.eventId, e.id)).orderBy(asc(eventDays.day)),
+      tx.select().from(eventCheckins).where(eq(eventCheckins.registrationId, r.id)).orderBy(desc(eventCheckins.at)),
+    ]);
+    const wOf = new Map(workshops.map((w) => [w.id, w] as const));
+    const aOf = new Map(addons.map((a) => [a.id, a] as const));
+    const ticket = items.find((i) => i.refType === 'ticket');
+    const used = (companionId: string | null, kind: 'workshop' | 'addon', refId: string) =>
+      scans.filter((s) => s.companionId === companionId && s.kind === kind && s.refId === refId).length;
+
+    const person = (companionId: string | null, fullName: string, subtitle: string | null, code: string, attendedAt: Date | null) => {
+      const mine = items.filter((i) => i.companionId === companionId);
+      return {
+        kind: companionId ? ('companion' as const) : ('participant' as const),
+        id: companionId ?? r.id,
+        registrationId: r.id,
+        companionId,
+        fullName,
+        subtitle,
+        code,
+        attendedAt,
+        enteredToday: scans.some((s) => s.kind === 'entry' && s.companionId === companionId && s.onDay === this.tehranDay()),
+        ticket: companionId ? null : (ticket?.title ?? null),
+        workshops: mine
+          .filter((i) => i.refType === 'workshop')
+          .map((i) => {
+            const w = wOf.get(i.refId);
+            return { id: i.refId, title: i.title, dayId: w?.dayId ?? null, startsAt: w?.startsAt ?? null, endsAt: w?.endsAt ?? null, room: w?.room ?? null, qty: i.qty, used: used(companionId, 'workshop', i.refId) };
+          }),
+        addons: mine
+          .filter((i) => i.refType === 'addon')
+          .map((i) => {
+            const a = aOf.get(i.refId);
+            return { id: i.refId, title: i.title, kind: a?.kind ?? 'other', dayId: a?.dayId ?? null, qty: i.qty, used: used(companionId, 'addon', i.refId) };
+          }),
+      };
+    };
+
+    return {
+      event: { id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, location: e.location, organizer: e.organizer, coverFileId: e.coverFileId },
+      days: days.map((d) => ({ id: d.id, day: d.day, title: d.title })),
+      registration: { id: r.id, status: r.status, code: r.code, total: r.total, createdAt: r.createdAt },
+      people: [
+        person(null, owner[0]?.fullName ?? '—', home[0]?.nameFa ?? null, r.code, r.attendedAt),
+        ...guests.map((g) => person(g.id, g.fullName, g.relation ?? 'همراه', g.code, g.attendedAt)),
+      ],
+    };
+  }
+
+  /** The participant's own badge (and their companions'), ready to print or show at the gate. */
+  async badge(eventId: string) {
+    const ctx = requestContext.get();
+    if (!ctx.userId) throw new AppError('UNAUTHENTICATED');
+    // the event may belong to another university (a shared conference): read it in its own tenant
+    const [r] = await this.db.sys
+      .select()
+      .from(eventRegistrations)
+      .where(and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.userId, ctx.userId), sql`${eventRegistrations.status} <> 'cancelled'`))
+      .limit(1);
+    if (!r) throw new AppError('NOT_FOUND');
+    if (!ACTIVE.includes(r.status)) throw new AppError('BADGE_NOT_ACTIVE');
+    return this.db.withTenant(r.tenantId, async (tx) => this.badgeOf(tx, await this.load(tx, eventId), r));
+  }
+
+  /** The person behind a scanned code, with what they may be given and what they already took. */
+  async scan(eventId: string, rawCode: string) {
+    const code = rawCode.trim().toUpperCase();
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const found = await this.findByCode(tx, e.id, code);
+      const badge = await this.badgeOf(tx, e, found.registration);
+      const who = badge.people.find((p) => p.companionId === found.companionId)!;
+      return { ...badge, person: who, active: ACTIVE.includes(found.registration.status) };
+    });
+  }
+
+  /** Which registration (and which companion of it) a badge code belongs to. */
+  private async findByCode(tx: Executor, eventId: string, code: string) {
+    const [r] = await tx.select().from(eventRegistrations).where(and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.code, code))).limit(1);
+    if (r) return { registration: r, companionId: null as string | null };
+    const rows = await tx
+      .select({ g: eventCompanions, r: eventRegistrations })
+      .from(eventCompanions)
+      .innerJoin(eventRegistrations, eq(eventRegistrations.id, eventCompanions.registrationId))
+      .where(and(eq(eventCompanions.code, code), eq(eventRegistrations.eventId, eventId)))
+      .limit(1);
+    if (!rows.length) throw new AppError('BADGE_NOT_FOUND');
+    return { registration: rows[0]!.r, companionId: rows[0]!.g.id };
+  }
+
+  /**
+   * Record a scan: walking in through the gate, sitting down in a workshop, taking a meal. The
+   * gate is once a day per badge; a workshop seat or a meal may be taken as many times as it was
+   * bought, and no more.
+   */
+  async checkin(eventId: string, input: { code: string; kind: 'entry' | 'workshop' | 'addon'; refId?: string | null; note?: string | null }) {
+    const ctx = requestContext.get();
+    const code = input.code.trim().toUpperCase();
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const { registration: r, companionId } = await this.findByCode(tx, e.id, code);
+      if (!ACTIVE.includes(r.status)) throw new AppError('BADGE_NOT_ACTIVE');
+
+      let dayId: string | null = null;
+      let title = 'ورود به همایش';
+      if (input.kind === 'entry') {
+        const today = this.tehranDay();
+        const [already] = await tx
+          .select({ id: eventCheckins.id })
+          .from(eventCheckins)
+          .where(
+            and(
+              eq(eventCheckins.registrationId, r.id),
+              companionId ? eq(eventCheckins.companionId, companionId) : sql`${eventCheckins.companionId} is null`,
+              eq(eventCheckins.kind, 'entry'),
+              eq(eventCheckins.onDay, today),
+            ),
+          )
+          .limit(1);
+        if (already) throw new AppError('CHECKIN_ALREADY_DONE');
+        const [day] = await tx.select({ id: eventDays.id }).from(eventDays).where(and(eq(eventDays.eventId, e.id), eq(eventDays.day, today))).limit(1);
+        dayId = day?.id ?? null;
+      } else {
+        const refId = input.refId ?? null;
+        if (!refId) throw new AppError('VALIDATION_FAILED');
+        const [item] = await tx
+          .select()
+          .from(registrationItems)
+          .where(
+            and(
+              eq(registrationItems.registrationId, r.id),
+              eq(registrationItems.refType, input.kind),
+              eq(registrationItems.refId, refId),
+              companionId ? eq(registrationItems.companionId, companionId) : sql`${registrationItems.companionId} is null`,
+            ),
+          )
+          .limit(1);
+        if (!item) throw new AppError('CHECKIN_NOT_ENTITLED');
+        const [{ n }] = (
+          await tx.execute<{ n: number }>(sql`
+            select count(*)::int as n from event_checkins
+            where registration_id = ${r.id} and kind = ${input.kind} and ref_id = ${refId}
+              and companion_id is not distinct from ${companionId}`)
+        ).rows as [{ n: number }];
+        if (n >= item.qty) throw new AppError('CHECKIN_ALREADY_DONE');
+        title = item.title;
+        if (input.kind === 'workshop') {
+          const [w] = await tx.select({ dayId: eventWorkshops.dayId }).from(eventWorkshops).where(eq(eventWorkshops.id, refId)).limit(1);
+          dayId = w?.dayId ?? null;
+        } else {
+          const [a] = await tx.select({ dayId: eventAddons.dayId }).from(eventAddons).where(eq(eventAddons.id, refId)).limit(1);
+          dayId = a?.dayId ?? null;
+        }
+      }
+
+      const [row] = await tx
+        .insert(eventCheckins)
+        .values({
+          tenantId: e.tenantId,
+          eventId: e.id,
+          registrationId: r.id,
+          companionId,
+          kind: input.kind,
+          refId: input.kind === 'entry' ? null : (input.refId ?? null),
+          dayId,
+          onDay: this.tehranDay(),
+          note: input.note?.trim() || null,
+          byUserId: ctx.userId ?? null,
+        })
+        .returning();
+      // the gate also marks attendance, so the registrations table still answers "did they come?"
+      if (input.kind === 'entry') {
+        if (companionId) await tx.update(eventCompanions).set({ attendedAt: row!.at }).where(and(eq(eventCompanions.id, companionId), sql`${eventCompanions.attendedAt} is null`));
+        else if (!r.attendedAt) await tx.update(eventRegistrations).set({ attendedAt: row!.at }).where(eq(eventRegistrations.id, r.id));
+      }
+      await this.audit.record({ action: 'event.checkin', targetType: 'event', targetId: e.id, after: { registrationId: r.id, companionId, kind: input.kind, refId: input.refId ?? null } });
+      return { id: row!.id, at: row!.at, kind: input.kind, title, registrationId: r.id, companionId };
+    });
+  }
+
+  /** The last scans of an event, newest first: the door's own log. */
+  async checkinLog(eventId: string, limit = 50) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const rows = await tx
+        .select({ c: eventCheckins, fullName: users.fullName, guest: eventCompanions.fullName, code: eventRegistrations.code, guestCode: eventCompanions.code })
+        .from(eventCheckins)
+        .innerJoin(eventRegistrations, eq(eventRegistrations.id, eventCheckins.registrationId))
+        .innerJoin(users, eq(users.id, eventRegistrations.userId))
+        .leftJoin(eventCompanions, eq(eventCompanions.id, eventCheckins.companionId))
+        .where(eq(eventCheckins.eventId, e.id))
+        .orderBy(desc(eventCheckins.at))
+        .limit(Math.min(Math.max(limit, 1), 200));
+      const [workshops, addons] = await Promise.all([
+        tx.select({ id: eventWorkshops.id, title: eventWorkshops.title }).from(eventWorkshops).where(eq(eventWorkshops.eventId, e.id)),
+        tx.select({ id: eventAddons.id, title: eventAddons.title }).from(eventAddons).where(eq(eventAddons.eventId, e.id)),
+      ]);
+      const titles = new Map([...workshops, ...addons].map((x) => [x.id, x.title] as const));
+      return rows.map(({ c, fullName, guest, code, guestCode }) => ({
+        id: c.id,
+        at: c.at,
+        kind: c.kind,
+        title: c.kind === 'entry' ? 'ورود به همایش' : (titles.get(c.refId!) ?? '—'),
+        fullName: guest ?? fullName,
+        companion: !!c.companionId,
+        code: guestCode ?? code,
+      }));
+    });
+  }
+
+  /** Undo a scan that was recorded by mistake. */
+  async removeCheckin(checkinId: string) {
+    return this.db.run(async (tx) => {
+      const [c] = await tx.select().from(eventCheckins).where(eq(eventCheckins.id, checkinId)).limit(1);
+      if (!c) throw new AppError('NOT_FOUND');
+      const e = await this.load(tx, c.eventId);
+      await this.assertManage(e.organizerUnitId);
+      await tx.delete(eventCheckins).where(eq(eventCheckins.id, c.id));
+      if (c.kind === 'entry') {
+        if (c.companionId) await tx.update(eventCompanions).set({ attendedAt: null }).where(eq(eventCompanions.id, c.companionId));
+        else await tx.update(eventRegistrations).set({ attendedAt: null }).where(eq(eventRegistrations.id, c.registrationId));
+      }
+      await this.audit.record({ action: 'event.checkin.removed', targetType: 'event', targetId: e.id, before: { checkinId: c.id, kind: c.kind, refId: c.refId } });
+      return { id: c.id, status: 'deleted' as const };
+    });
+  }
+
+  /** Badges of everyone registered, for the organiser to print before the doors open. */
+  async badges(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const regs = await tx
+        .select()
+        .from(eventRegistrations)
+        .where(and(eq(eventRegistrations.eventId, e.id), inArray(eventRegistrations.status, ACTIVE)))
+        .orderBy(asc(eventRegistrations.createdAt));
+      const all = await Promise.all(regs.map((r) => this.badgeOf(tx, e, r)));
+      return {
+        event: all[0]?.event ?? { id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, location: e.location, organizer: e.organizer, coverFileId: e.coverFileId },
+        days: all[0]?.days ?? [],
+        people: all.flatMap((b) => b.people),
+      };
     });
   }
 

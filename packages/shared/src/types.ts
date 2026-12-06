@@ -881,6 +881,57 @@ export interface EventQuote {
   lines: { title: string; qty: number; amount: number; who: number | null }[];
 }
 
+// ── the entry badge and the door (EVT-12) ─────────────────────────────────
+
+export type CheckinKind = "entry" | "workshop" | "addon";
+
+/** One badge: the participant themselves, or someone they brought. */
+export interface BadgePerson {
+  kind: "participant" | "companion";
+  id: string;
+  registrationId: string;
+  companionId: string | null;
+  fullName: string;
+  /** the person's university, or what the companion is to them */
+  subtitle: string | null;
+  code: string;
+  attendedAt: string | null;
+  enteredToday: boolean;
+  ticket: string | null;
+  workshops: { id: string; title: string; dayId: string | null; startsAt: string | null; endsAt: string | null; room: string | null; qty: number; used: number }[];
+  addons: { id: string; title: string; kind: AddonKind; dayId: string | null; qty: number; used: number }[];
+}
+
+export interface EventBadge {
+  event: { id: string; title: string; startsAt: string; endsAt: string; location: string | null; organizer: string | null; coverFileId: string | null };
+  days: { id: string; day: string; title: string | null }[];
+  registration: { id: string; status: RegistrationStatus; code: string; total: number; createdAt: string };
+  people: BadgePerson[];
+}
+
+/** What a scan at the door returns: the whole badge plus the one person scanned. */
+export interface ScanResult extends EventBadge {
+  person: BadgePerson;
+  active: boolean;
+}
+
+/** Every badge of an event, for the organiser's print sheet. */
+export interface EventBadgeSheet {
+  event: EventBadge["event"];
+  days: EventBadge["days"];
+  people: BadgePerson[];
+}
+
+export interface CheckinRow {
+  id: string;
+  at: string;
+  kind: CheckinKind;
+  title: string;
+  fullName: string;
+  companion: boolean;
+  code: string;
+}
+
 // ── payments & reports (phase 6) ──────────────────────────────────────────
 
 export type PaymentStatus = "created" | "pending" | "succeeded" | "failed" | "cancelled" | "review" | "refunded";

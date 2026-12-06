@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -149,6 +149,12 @@ export default function EventPage() {
                       پرداخت هزینه ثبت‌نام
                     </Link>
                   </>
+                )}
+                {["registered", "approved", "pending"].includes(e.mine.status) && (
+                  <Link href={`/${slug}/events/${e.id}/badge`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold hover:bg-muted">
+                    <QrCode aria-hidden className="size-4" />
+                    کارت ورود من
+                  </Link>
                 )}
                 {e.mine.status === "waitlisted" && <p className="text-sm leading-7 text-muted-foreground">با آزاد شدن ظرفیت، ثبت‌نام شما خودکار قطعی می‌شود و پیام دریافت می‌کنید.</p>}
                 {e.mine.status === "pending" && <p className="text-sm leading-7 text-muted-foreground">ثبت‌نام شما پس از تأیید برگزارکننده قطعی می‌شود.</p>}

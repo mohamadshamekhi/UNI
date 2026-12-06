@@ -1064,6 +1064,25 @@ export const eventCompanions = pgTable('event_companions', {
   createdAt: createdAt(),
 });
 
+export type CheckinKind = 'entry' | 'workshop' | 'addon';
+
+/** One scan of a badge at the gate, at a workshop door or at the lunch table (EVT-12). */
+export const eventCheckins = pgTable('event_checkins', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  registrationId: uuid('registration_id').notNull(),
+  /** null = the participant themselves */
+  companionId: uuid('companion_id'),
+  kind: text('kind').$type<CheckinKind>().notNull(),
+  refId: uuid('ref_id'),
+  dayId: uuid('day_id'),
+  onDay: date('on_day', { mode: 'string' }).notNull(),
+  note: text('note'),
+  byUserId: uuid('by_user_id'),
+  at: ts('at').notNull().defaultNow(),
+});
+
 export type RegistrationItemRef = 'ticket' | 'workshop' | 'addon';
 
 /** One line of a registration's basket: the group's ticket, a workshop, a meal, a bed. */
