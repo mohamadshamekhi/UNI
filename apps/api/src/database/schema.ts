@@ -1067,6 +1067,46 @@ export const eventCompanions = pgTable('event_companions', {
   createdAt: createdAt(),
 });
 
+// ── the programme: sessions and what happens in them (EVT-15) ─────────────
+
+export type SessionKind = 'ceremony' | 'talk' | 'panel' | 'poster' | 'workshop' | 'break' | 'other';
+export type SessionItemKind = 'paper' | 'talk' | 'break' | 'other';
+
+export const eventSessions = pgTable('event_sessions', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  dayId: uuid('day_id'),
+  title: text('title').notNull(),
+  kind: text('kind').$type<SessionKind>().notNull().default('talk'),
+  room: text('room'),
+  chair: text('chair'),
+  description: text('description'),
+  startsAt: ts('starts_at'),
+  endsAt: ts('ends_at'),
+  onlineUrl: text('online_url'),
+  active: boolean('active').notNull().default(true),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const sessionItems = pgTable('session_items', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  sessionId: uuid('session_id').notNull(),
+  paperId: uuid('paper_id'),
+  kind: text('kind').$type<SessionItemKind>().notNull().default('paper'),
+  title: text('title').notNull(),
+  presenter: text('presenter'),
+  affiliation: text('affiliation'),
+  startsAt: ts('starts_at'),
+  endsAt: ts('ends_at'),
+  note: text('note'),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+});
+
 // ── the conference forum (EVT-14) ──────────────────────────────────────────
 
 export const forumTopics = pgTable('forum_topics', {

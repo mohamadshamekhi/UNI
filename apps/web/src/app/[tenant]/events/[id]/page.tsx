@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText, MessagesSquare, QrCode } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock, FileText, MessagesSquare, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -201,6 +201,12 @@ export default function EventPage() {
                         : "ثبت‌نام"}
                 </Button>
               </form>
+            )}
+            {e.hasProgram && (
+              <Link href={`/${slug}/events/${e.id}/program`} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold hover:bg-muted">
+                <CalendarClock aria-hidden className="size-4" />
+                برنامه همایش
+              </Link>
             )}
             {error && e.mine && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
             {e.callForPapers && (

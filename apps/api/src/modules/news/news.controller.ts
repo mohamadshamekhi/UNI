@@ -27,6 +27,7 @@ import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
 import { ForumService } from './forum.service.js';
 import { NewsService, type ChannelRole } from './news.service.js';
+import { SessionsService } from './sessions.service.js';
 
 const POLICIES = ['direct', 'single', 'multi'] as const;
 const CHANNEL_ROLES: ChannelRole[] = ['author', 'approver', 'publisher'];
@@ -465,6 +466,7 @@ export class EventsController {
     private readonly events: EventsService,
     private readonly certificates: CertificatesService,
     private readonly forum: ForumService,
+    private readonly sessions: SessionsService,
   ) {}
 
   @Get('events')
@@ -493,6 +495,12 @@ export class EventsController {
   @Get('events/:id/badge')
   badge(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badge(id);
+  }
+
+  /** The programme of the conference: the sessions of each day (EVT-15). */
+  @Get('events/:id/program')
+  program(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.program(id);
   }
 
   // ── EVT-14: the conference forum ─────────────────────────────────────────
@@ -596,6 +604,7 @@ export class EventsAdminController {
     private readonly events: EventsService,
     private readonly certificates: CertificatesService,
     private readonly forum: ForumService,
+    private readonly sessions: SessionsService,
   ) {}
 
   @Get('events')
@@ -786,6 +795,56 @@ export class EventsAdminController {
   @Get('events/:id/badges')
   badges(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badges(id);
+  }
+
+  // ── EVT-15: the programme ────────────────────────────────────────────────
+
+  @Get('events/:id/sessions')
+  sessionList(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.list(id);
+  }
+
+  @Get('events/:id/accepted-papers')
+  acceptedPapers(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.acceptedPapers(id);
+  }
+
+  @Post('events/:id/sessions')
+  createSession(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.sessions.saveSession(id, body);
+  }
+
+  @Patch('events/:id/sessions/:sessionId')
+  updateSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.sessions.saveSession(id, body, sessionId);
+  }
+
+  @Delete('events/:id/sessions/:sessionId')
+  removeSession(@Param('id', ParseUUIDPipe) id: string, @Param('sessionId', ParseUUIDPipe) sessionId: string) {
+    return this.sessions.removeSession(id, sessionId);
+  }
+
+  @Post('sessions/:sessionId/items')
+  createSessionItem(@Param('sessionId', ParseUUIDPipe) sessionId: string, @Body() body: Record<string, unknown>) {
+    return this.sessions.saveItem(sessionId, body);
+  }
+
+  @Patch('sessions/:sessionId/items/:itemId')
+  updateSessionItem(
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.sessions.saveItem(sessionId, body, itemId);
+  }
+
+  @Delete('sessions/:sessionId/items/:itemId')
+  removeSessionItem(@Param('sessionId', ParseUUIDPipe) sessionId: string, @Param('itemId', ParseUUIDPipe) itemId: string) {
+    return this.sessions.removeItem(sessionId, itemId);
   }
 
   // ── EVT-14: moderating the forum ─────────────────────────────────────────

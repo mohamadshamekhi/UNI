@@ -12,6 +12,7 @@ import {
   eventDays,
   eventDiscounts,
   eventRegistrations,
+  eventSessions,
   eventTickets,
   eventWorkshops,
   events,
@@ -1001,6 +1002,8 @@ export class EventsService implements OnModuleInit {
       ...(await this.publicExtras(e.id)),
       companions: { enabled: e.companionsEnabled, fee: e.companionFee, max: e.companionMax },
       forum: { enabled: e.forumEnabled, writers: e.forumWriters },
+      /** EVT-15: whether a programme has been published, so the page can offer the link */
+      hasProgram: (await this.db.sys.select({ id: eventSessions.id }).from(eventSessions).where(and(eq(eventSessions.eventId, e.id), eq(eventSessions.active, true))).limit(1)).length > 0,
       callForPapers: await this.callInfo(e, ctx.userId ?? null),
       mine: mine ? { id: mine.id, status: mine.status, code: mine.code, attended: !!mine.attendedAt, paymentId: mine.paymentRequestId } : null,
       feeAmount: e.feeAmount,

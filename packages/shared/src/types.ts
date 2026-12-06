@@ -748,6 +748,7 @@ export interface EventDetail extends Omit<EventCard, "online" | "callForPapers">
   addons: EventAddon[];
   companions: { enabled: boolean; fee: number; max: number };
   forum: { enabled: boolean; writers: "registered" | "members" };
+  hasProgram: boolean;
   mine: { id: string; status: RegistrationStatus; code: string; attended: boolean; paymentId: string | null } | null;
   feeAmount: number | null;
 }
@@ -1117,4 +1118,59 @@ export interface ReportTable {
   title: string;
   columns: { key: string; label: string; type?: "text" | "number" | "date" }[];
   rows: Record<string, unknown>[];
+}
+
+// ── the programme of a conference (EVT-15) ────────────────────────────────
+
+export type SessionKind = 'ceremony' | 'talk' | 'panel' | 'poster' | 'workshop' | 'break' | 'other';
+export type SessionItemKind = 'paper' | 'talk' | 'break' | 'other';
+
+export interface SessionItemRow {
+  id: string;
+  sessionId: string;
+  paperId: string | null;
+  kind: SessionItemKind;
+  title: string;
+  presenter: string | null;
+  affiliation: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  note: string | null;
+  sort: number;
+}
+
+export interface EventSessionRow {
+  id: string;
+  eventId: string;
+  dayId: string | null;
+  title: string;
+  kind: SessionKind;
+  room: string | null;
+  chair: string | null;
+  description: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  onlineUrl: string | null;
+  active: boolean;
+  sort: number;
+  items: SessionItemRow[];
+}
+
+export interface EventProgramDay {
+  id: string | null;
+  day: string | null;
+  title: string | null;
+  sessions: EventSessionRow[];
+}
+
+export interface EventProgram {
+  event: { id: string; title: string; startsAt: string | null; endsAt: string | null; location: string | null };
+  days: EventProgramDay[];
+}
+
+export interface AcceptedPaperOption {
+  id: string;
+  title: string;
+  presentation: string | null;
+  author: string | null;
 }

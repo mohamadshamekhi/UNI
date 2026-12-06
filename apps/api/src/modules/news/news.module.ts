@@ -7,12 +7,13 @@ import { EventsService } from './events.service.js';
 import { ForumService } from './forum.service.js';
 import { EventsAdminController, EventsController, NewsAdminController, NewsFeedController, NewsPublicFilesController } from './news.controller.js';
 import { NewsService } from './news.service.js';
+import { SessionsService } from './sessions.service.js';
 
 @Module({
   imports: [AclModule, FilesModule, PaymentsModule],
-  providers: [NewsService, EventsService, CertificatesService, ForumService],
+  providers: [NewsService, EventsService, CertificatesService, ForumService, SessionsService],
   controllers: [NewsFeedController, NewsPublicFilesController, NewsAdminController, EventsController, EventsAdminController],
-  exports: [NewsService, EventsService, CertificatesService, ForumService],
+  exports: [NewsService, EventsService, CertificatesService, ForumService, SessionsService],
 })
 export class NewsModule implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('NewsSchedule');
