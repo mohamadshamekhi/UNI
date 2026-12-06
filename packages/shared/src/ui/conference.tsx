@@ -262,7 +262,7 @@ const BG: Record<RowBackground, string> = {
 };
 
 /** edge to edge: no side padding, and banners lose their rounded corners */
-export const FULL_BLEED = "[&_[data-banner]]:rounded-none";
+export const FULL_BLEED = "[&_[data-banner]]:rounded-none [&_[data-slider]]:rounded-none";
 
 /** One organiser row: a full-width band with its columns laid out inside the page width. */
 export function Band({ layout, background = "none", width = "contained", flush = false, children }: { layout: RowLayout; background?: RowBackground; width?: "contained" | "full"; /** full width and only banners: no padding at all */ flush?: boolean; children: ReactNode }) {
@@ -279,12 +279,12 @@ export function Band({ layout, background = "none", width = "contained", flush =
 // ─── shared section frame ──────────────────────────────────────────────────
 
 /** The organiser's style for the section being drawn (panel → section → «ظاهر و متن»). */
-type Look = { title?: string; eyebrow?: string; intro?: string; align?: SectionAlign; variant?: SectionVariant; /** the page already carries this heading (the section's own page) */ bare?: boolean };
+type Look = { title?: string; eyebrow?: string; intro?: string; align?: SectionAlign; variant?: SectionVariant; /** the page already carries this heading (the section's own page) */ bare?: boolean; /** the row runs edge to edge: the block loses its frame and fills the band */ flush?: boolean };
 const LookContext = createContext<Look>({});
 
 /** Wraps one placed section: hands its style to the frame, or draws the heading itself for blocks without one. */
-export function Framed({ id, s, shell, bare, children }: { id: string; s: EventPageSection; shell: boolean; /** the heading is already on the page above: draw only the content */ bare?: boolean; children: ReactNode }) {
-  const look: Look = { bare, title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: s.variant };
+export function Framed({ id, s, shell, bare, flush, children }: { id: string; s: EventPageSection; shell: boolean; /** the heading is already on the page above: draw only the content */ bare?: boolean; /** the row runs edge to edge (a full-width banner or slider row) */ flush?: boolean; children: ReactNode }) {
+  const look: Look = { bare: bare || flush, flush, title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: flush ? "plain" : s.variant };
   return (
     <div id={id} className="@container min-w-0 scroll-mt-36">
       {shell ? (
@@ -914,6 +914,9 @@ const RATIO: Record<NonNullable<SliderPageSection["ratio"]>, string> = { "21-9":
  * pause button (UX: auto-rotating content needs user control).
  */
 export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: string; eventId: string }) {
+  const look = useContext(LookContext);
+  // a full-width slider row sits flush at the top of the page, with the section menu riding on it
+  const edge = !!look.flush;
   const track = useRef<HTMLUListElement>(null);
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -971,7 +974,8 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
   if (!count) return null;
   const fit = s.fit ?? "cover";
   // the frame never outgrows the screen: a 21/9 box in a full-width row would otherwise be ~700px tall
-  const box = fit === "cover" ? `${RATIO[s.ratio ?? "16-9"]} max-h-[min(72svh,34rem)] w-full` : "w-full";
+  const cap = edge ? "max-h-[min(82svh,44rem)]" : "max-h-[min(72svh,34rem)]";
+  const box = fit === "cover" ? `${RATIO[s.ratio ?? "16-9"]} ${cap} w-full` : "w-full";
   const arrow =
     "grid size-11 place-items-center rounded-full bg-black/35 text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-black/60 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transform-none";
   return (
@@ -996,7 +1000,7 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
         <span id={labelId} className="sr-only">
           {s.title?.trim() || "تصاویر"} — {toFaDigits(String(count))} اسلاید
         </span>
-        <ul ref={track} tabIndex={0} className="flex snap-x snap-mandatory gap-4 overflow-x-auto rounded-[1.5rem] pb-2 [-ms-overflow-style:none] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary [&::-webkit-scrollbar]:hidden">
+        <ul ref={track} tabIndex={0} className={`flex snap-x snap-mandatory overflow-x-auto ${edge ? "" : "gap-4 rounded-[1.5rem] pb-2"} [-ms-overflow-style:none] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary [&::-webkit-scrollbar]:hidden`}>
           {items.map((it, i) => {
             const picture = (
               // eslint-disable-next-line @next/next/no-img-element
@@ -1004,12 +1008,12 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
                 src={fileUrl(slug, eventId, it.fileId)}
                 alt={it.caption ?? ""}
                 loading={i === 0 ? "eager" : "lazy"}
-                className={fit === "cover" ? "block size-full object-cover" : "mx-auto block max-h-[min(72svh,34rem)] w-auto max-w-full object-contain"}
+                className={fit === "cover" ? "block size-full object-cover" : `mx-auto block ${cap} w-auto max-w-full object-contain`}
               />
             );
             return (
               <li key={i} aria-roledescription="اسلاید" aria-label={`${toFaDigits(String(i + 1))} از ${toFaDigits(String(count))}`} aria-hidden={i !== at || undefined} className="w-full shrink-0 snap-center">
-                <figure className={`relative isolate overflow-hidden rounded-[1.25rem] bg-slate-950/90 ring-1 ring-border/60 shadow-[0_30px_60px_-45px_rgb(15_23_42/0.8)] ${box}`}>
+                <figure data-slider className={`relative isolate overflow-hidden bg-slate-950/90 ${edge ? "" : "rounded-[1.25rem] ring-1 ring-border/60 shadow-[0_30px_60px_-45px_rgb(15_23_42/0.8)]"} ${box}`}>
                   {it.link ? (
                     <a href={it.link} target="_blank" rel="noopener noreferrer" className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                       {picture}
@@ -1030,17 +1034,17 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
         </ul>
         {count > 1 && (
           <>
-            <button type="button" aria-label="اسلاید قبلی" onClick={() => go(at - 1)} className={`absolute end-3 top-[calc(50%-0.75rem)] -translate-y-1/2 ${arrow}`}>
+            <button type="button" aria-label="اسلاید بعدی" onClick={() => go(at + 1)} className={`absolute end-4 top-1/2 -translate-y-1/2 ${arrow}`}>
               <ChevronRight aria-hidden className="size-5" />
             </button>
-            <button type="button" aria-label="اسلاید بعدی" onClick={() => go(at + 1)} className={`absolute start-3 top-[calc(50%-0.75rem)] -translate-y-1/2 ${arrow}`}>
+            <button type="button" aria-label="اسلاید قبلی" onClick={() => go(at - 1)} className={`absolute start-4 top-1/2 -translate-y-1/2 ${arrow}`}>
               <ChevronLeft aria-hidden className="size-5" />
             </button>
             {/* where you are, for a slider of more than a handful of pictures */}
-            <p className="pointer-events-none absolute end-3 top-3 rounded-full bg-black/40 px-2.5 py-1 text-xs font-bold text-white tabular ring-1 ring-white/20 backdrop-blur-md">
+            <p className="pointer-events-none absolute end-4 top-4 rounded-full bg-black/40 px-2.5 py-1 text-xs font-bold text-white tabular ring-1 ring-white/20 backdrop-blur-md">
               {toFaDigits(String(at + 1))} / {toFaDigits(String(count))}
             </p>
-            <div className="mt-4 flex items-center justify-center gap-3">
+            <div className={edge ? "absolute bottom-5 start-5 flex items-center gap-3 rounded-full bg-black/40 px-3 py-2 ring-1 ring-white/20 backdrop-blur-md" : "mt-4 flex items-center justify-center gap-3"}>
               <ol className="flex items-center gap-2">
                 {items.map((_, i) => (
                   <li key={i}>
@@ -1049,7 +1053,7 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
                       aria-label={`اسلاید ${toFaDigits(String(i + 1))}`}
                       aria-current={i === at || undefined}
                       onClick={() => go(i)}
-                      className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${i === at ? "w-7 bg-primary" : "w-2.5 bg-border hover:bg-muted-foreground/50"}`}
+                      className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${i === at ? (edge ? "w-7 bg-white" : "w-7 bg-primary") : edge ? "w-2.5 bg-white/45 hover:bg-white/70" : "w-2.5 bg-border hover:bg-muted-foreground/50"}`}
                     />
                   </li>
                 ))}
@@ -1059,7 +1063,7 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
                   type="button"
                   aria-label={stopped ? "پخش خودکار اسلایدها" : "توقف پخش خودکار"}
                   onClick={() => setStopped((x) => !x)}
-                  className="grid size-9 place-items-center rounded-full text-muted-foreground ring-1 ring-border/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className={`grid size-9 place-items-center rounded-full ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${edge ? "text-white/85 ring-white/25 hover:bg-white/15 hover:text-white focus-visible:outline-white" : "text-muted-foreground ring-border/70 hover:bg-muted hover:text-foreground focus-visible:outline-primary"}`}
                 >
                   {stopped ? <Play aria-hidden className="size-4" /> : <Pause aria-hidden className="size-4" />}
                 </button>

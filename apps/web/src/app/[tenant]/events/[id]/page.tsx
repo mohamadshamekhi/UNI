@@ -279,18 +279,25 @@ export default function EventPage() {
           </>
         );
         const heroFirst = rows[0]?.columns[0]?.[0]?.type === "header";
+        // a full-width row of banners/sliders runs edge to edge; as the first row it stands in for
+        // the hero, so the section menu rides on it instead of sitting above the page
+        const edgeRow = (r: (typeof rows)[number]) => {
+          const only = r.columns.flat();
+          return r.width === "full" && only.length > 0 && only.every((sec) => sec.type === "banner" || sec.type === "slider");
+        };
+        const edgeFirst = !heroFirst && !!rows[0] && edgeRow(rows[0]);
         // phones: registration stays one tap away at the bottom of the screen
         const showBar = e.registration.open && !(e.mine && e.mine.status !== "cancelled") && rows.some((r) => r.columns.some((c) => c.some((sec) => sec.type === "registration")));
         return (
           // bands run full width (clipped by the site layout)
           <div className={`flex w-full flex-col ${showBar ? "pb-28 lg:pb-6" : "pb-6"}`}>
-            {!heroFirst && (
+            {!heroFirst && !edgeFirst && (
               <Link href={`/${slug}/events`} className="mx-auto mb-6 inline-flex w-full max-w-6xl items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
                 <ArrowRight aria-hidden className="size-4" />
                 همه رویدادها
               </Link>
             )}
-            {!heroFirst && <SectionNav items={navItems} onHero={false} />}
+            {!heroFirst && !edgeFirst && <SectionNav items={navItems} onHero={false} />}
             {rows.map((r, i) => {
               const only = r.columns.flat();
               if (only.length === 1 && only[0]!.type === "header") {
@@ -301,18 +308,22 @@ export default function EventPage() {
                   </Fragment>
                 );
               }
+              const edge = edgeRow(r);
               return (
-                <Band key={r.id} layout={r.layout} background={r.background} width={r.width} flush={only.every((sec) => sec.type === "banner")}>
-                  {r.columns.map((col, c) => (
-                    <div key={c} className={`flex min-w-0 flex-col gap-8 ${narrow(r.layout, c) ? "lg:sticky lg:top-32 lg:self-start" : ""}`}>
-                      {col.map((sec) => (
-                        <Framed key={sec.id} id={`s-${sec.id}`} s={sec} shell={SHELLED.has(sec.type)}>
-                          {blocks[sec.type]!(sec)}
-                        </Framed>
-                      ))}
-                    </div>
-                  ))}
-                </Band>
+                <Fragment key={r.id}>
+                  <Band layout={r.layout} background={r.background} width={r.width} flush={only.every((sec) => sec.type === "banner" || sec.type === "slider")}>
+                    {r.columns.map((col, c) => (
+                      <div key={c} className={`flex min-w-0 flex-col gap-8 ${narrow(r.layout, c) ? "lg:sticky lg:top-32 lg:self-start" : ""}`}>
+                        {col.map((sec) => (
+                          <Framed key={sec.id} id={`s-${sec.id}`} s={sec} shell={SHELLED.has(sec.type)} flush={edge}>
+                            {blocks[sec.type]!(sec)}
+                          </Framed>
+                        ))}
+                      </div>
+                    ))}
+                  </Band>
+                  {i === 0 && edgeFirst && <SectionNav items={navItems} />}
+                </Fragment>
               );
             })}
             {showBar && (
