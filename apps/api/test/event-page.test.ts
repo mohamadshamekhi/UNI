@@ -114,6 +114,28 @@ describe('conference page layout', () => {
     await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
   });
 
+  it('a slider keeps its slides in order and serves their pictures publicly; a slide without a picture is refused', async () => {
+    const one = await image(tf);
+    const two = await image(tf);
+    const items = [
+      { fileId: one, caption: 'افتتاحیه', body: 'سالن اصلی', link: 'https://example.org/gallery' },
+      { fileId: two },
+    ];
+    await t.http
+      .patch(`/v1/admin/events/${ev}`)
+      .set(admin())
+      .send({ page: { sections: [{ id: 'sl', type: 'slider', area: 'main', title: 'گالری تصاویر', items, fit: 'cover', ratio: '16-9', autoplay: 6 }] } })
+      .expect(200);
+    const sections = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body.page.sections as Section[];
+    expect(sections[0]).toMatchObject({ type: 'slider', items, fit: 'cover', ratio: '16-9', autoplay: 6 });
+    // both slides are on the page, so both pictures are public
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${one}`).expect(200);
+    await t.http.get(`/v1/tenants/${tf.slug}/events/${ev}/files/${two}`).expect(200);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'sl', type: 'slider', area: 'main', items: [{ caption: 'بدون تصویر' }] }] } }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: { sections: [{ id: 'sl', type: 'slider', area: 'main', items: [{ fileId: one }], autoplay: 99 }] } }).expect(400);
+    await t.http.patch(`/v1/admin/events/${ev}`).set(admin()).send({ page: null }).expect(200);
+  });
+
   it('downloads are served with their name as attachments, with type and size on the page', async () => {
     const file = await image(tf, 'news_attachment');
     const items = [{ name: 'قالب نگارش مقاله', fileId: file, note: 'نسخه ۱۴۰۵' }];

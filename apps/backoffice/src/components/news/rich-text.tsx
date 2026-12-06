@@ -21,6 +21,15 @@ const TOOLS = [
  */
 export function RichText({ id, value, onChange, labelledBy }: { id: string; value: string; onChange: (html: string) => void; labelledBy: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Enter must produce <p>, not the browser default <div>: the server's allow-list keeps paragraphs.
+  useEffect(() => {
+    try {
+      document.execCommand("defaultParagraphSeparator", false, "p");
+    } catch {
+      /* not supported: the server turns div into p anyway */
+    }
+  }, []);
+
   // load external value only when it differs (keeps the caret while typing)
   useEffect(() => {
     if (ref.current && ref.current.innerHTML !== value) ref.current.innerHTML = value;

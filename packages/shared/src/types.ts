@@ -684,7 +684,20 @@ export interface LinksPageSection extends PageSectionBase {
   title?: string;
   items: { label: string; url: string }[];
 }
+/** a slider of pictures: each slide is an image with an optional caption and link */
+export interface SliderPageSection extends PageSectionBase {
+  type: "slider";
+  title?: string;
+  items: { fileId: string; caption?: string; body?: string; link?: string }[];
+  /** cover: every slide cropped to one height; auto: each picture at its own proportions */
+  fit?: "cover" | "auto";
+  /** height of a cover slider */
+  ratio?: "21-9" | "16-9" | "4-3";
+  /** seconds between slides; absent or 0 means it only moves when the visitor asks */
+  autoplay?: number;
+}
 export type EventPageSection =
+  | SliderPageSection
   | LinksPageSection
   | StatsPageSection
   | CtaPageSection

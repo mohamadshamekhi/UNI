@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Download, ExternalLink, FileText, MapPin, Maximize2, Users, Video, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, FileText, MapPin, Maximize2, Pause, Play, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fmtBytes, fmtDate, fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { EVENT_STATUS } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
-import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, LinksPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
+import type { AnnouncementsPageSection, BannerPageSection, CtaPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPageSection, LinksPageSection, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SliderPageSection, SponsorsPageSection, TextPageSection } from "@uni/shared/types";
 import { HERO_PILL, HeroBackdrop, HeroCurve } from "./hero-band";
 
 /**
@@ -279,12 +279,12 @@ export function Band({ layout, background = "none", width = "contained", flush =
 // ─── shared section frame ──────────────────────────────────────────────────
 
 /** The organiser's style for the section being drawn (panel → section → «ظاهر و متن»). */
-type Look = { title?: string; eyebrow?: string; intro?: string; align?: SectionAlign; variant?: SectionVariant };
+type Look = { title?: string; eyebrow?: string; intro?: string; align?: SectionAlign; variant?: SectionVariant; /** the page already carries this heading (the section's own page) */ bare?: boolean };
 const LookContext = createContext<Look>({});
 
 /** Wraps one placed section: hands its style to the frame, or draws the heading itself for blocks without one. */
-export function Framed({ id, s, shell, children }: { id: string; s: EventPageSection; shell: boolean; children: ReactNode }) {
-  const look: Look = { title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: s.variant };
+export function Framed({ id, s, shell, bare, children }: { id: string; s: EventPageSection; shell: boolean; /** the heading is already on the page above: draw only the content */ bare?: boolean; children: ReactNode }) {
+  const look: Look = { bare, title: s.type === "header" || s.type === "cover" || s.type === "details" || s.type === "description" || s.type === "registration" ? s.title : undefined, eyebrow: s.eyebrow, intro: s.intro, align: s.align, variant: s.variant };
   return (
     <div id={id} className="@container min-w-0 scroll-mt-36">
       {shell ? (
@@ -303,7 +303,7 @@ export function Framed({ id, s, shell, children }: { id: string; s: EventPageSec
 function Heading({ look, fallback, eyebrow: defaultEyebrow, headingId }: { look: Look; fallback?: string; eyebrow?: string; headingId?: string }) {
   const title = look.title?.trim() || fallback;
   const eyebrow = look.eyebrow?.trim() || defaultEyebrow;
-  if (!title && !eyebrow && !look.intro) return null;
+  if (look.bare || (!title && !eyebrow && !look.intro)) return null;
   const center = look.align === "center";
   return (
     <header className={`mb-5 flex flex-col gap-2.5 @md:mb-8 @md:gap-3 ${center ? "items-center text-center" : ""}`}>
@@ -334,6 +334,36 @@ export function Shell({ title, eyebrow, children, className = "" }: { title?: st
       {children}
     </section>
   );
+}
+
+/**
+ * How many items a data-heavy section shows on the event page before «نمایش همه»;
+ * the section's own page shows them all.
+ */
+export const SECTION_CAP = { announcements: 6, announcementsFeed: 4, dates: 6, people: 8, peopleCompact: 12, sponsors: 10, downloads: 6, links: 10 } as const;
+
+/**
+ * «نمایش همه» under a section whose list was cut short on the event page: the rest of the
+ * items live on the section's own page, so a long archive never buries the rest of the page.
+ */
+export function More({ href, total, noun = "مورد" }: { href: string; total: number; /** what is being counted: «اطلاعیه»، «سخنران»… */ noun?: string }) {
+  return (
+    <div className="mt-6 flex justify-center">
+      <Link
+        href={href}
+        className="group inline-flex h-11 items-center gap-2 rounded-full bg-muted/70 px-5 text-sm font-bold ring-1 ring-border/70 transition-colors hover:bg-primary hover:text-on-primary hover:ring-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        نمایش همه‌ی {toFaDigits(String(total))} {noun}
+        <ArrowLeft aria-hidden className="size-4 transition-transform group-hover:-translate-x-0.5 motion-reduce:transform-none" />
+      </Link>
+    </div>
+  );
+}
+
+/** The first `max` items, and the «نمایش همه» link when the rest were left out. */
+function cut<T>(items: T[], max: number | undefined, href: string | undefined, noun: string) {
+  const shown = max && items.length > max ? items.slice(0, max) : items;
+  return { shown, more: href && shown.length < items.length ? <More href={href} total={items.length} noun={noun} /> : null };
 }
 
 // ─── built-in blocks ───────────────────────────────────────────────────────
@@ -451,12 +481,13 @@ export function Banner({ s, slug, eventId }: { s: BannerPageSection; slug: strin
 }
 
 /** A side menu of links: the classic conference-site quick access list. */
-export function Links({ s }: { s: LinksPageSection }) {
-  if (!s.items.length) return null;
+export function Links({ s, max, moreHref, columns = 1 }: { s: LinksPageSection; /** show at most this many links, the rest behind «نمایش همه» */ max?: number; moreHref?: string; /** two columns on a page of its own, where the list is the whole page */ columns?: 1 | 2 }) {
+  const { shown, more } = cut(s.items, max, moreHref, "پیوند");
+  if (!shown.length) return null;
   return (
     <Shell title={s.title?.trim() || "دسترسی سریع"} eyebrow="پیوندها">
-      <ul className="-mx-2 flex flex-col">
-        {s.items.map((l, i) => (
+      <ul className={columns === 2 ? "-mx-2 grid @3xl:grid-cols-2 @3xl:gap-x-6" : "-mx-2 flex flex-col"}>
+        {shown.map((l, i) => (
           <li key={i} className="border-b border-border/60 last:border-0">
             <a href={l.url} target={/^https?:/.test(l.url) ? "_blank" : undefined} rel="noopener" className="group flex items-center gap-3 rounded-xl px-2 py-3 font-semibold transition-colors hover:bg-primary/[0.06] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold-bright" />
@@ -466,6 +497,7 @@ export function Links({ s }: { s: LinksPageSection }) {
           </li>
         ))}
       </ul>
+      {more}
     </Shell>
   );
 }
@@ -474,12 +506,15 @@ export function Links({ s }: { s: LinksPageSection }) {
  * Key dates as a progress timeline: a rail filled up to today, a node per date (done, next, ahead),
  * the day set large. Wide columns lay it across; narrow ones run it down the side.
  */
-export function KeyDates({ s }: { s: DatesPageSection }) {
+export function KeyDates({ s, max, moreHref }: { s: DatesPageSection; /** show at most this many rows, the rest behind «نمایش همه» */ max?: number; moreHref?: string }) {
   const now = useNow();
-  if (!s.rows.length) return null;
+  // a row being edited in the panel can still be without a date: skip it instead of crashing on Invalid Date
+  const all = s.rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+  const { shown: rows, more } = cut(all, max, moreHref, "تاریخ");
+  if (!rows.length) return null;
   const today = tehranDay(new Date(now));
-  const next = s.rows.findIndex((r) => r.date >= today);
-  const items = s.rows.map((r, i) => {
+  const next = rows.findIndex((r) => r.date >= today);
+  const items = rows.map((r, i) => {
     const d = new Date(`${r.date}T12:00:00Z`);
     const state: "done" | "next" | "ahead" = r.date < today ? "done" : i === next ? "next" : "ahead";
     return { ...r, i, state, day: jalali(d, { day: "numeric" }), month: jalali(d, { month: "long" }), left: state === "next" ? daysUntil(r.date, today) : 0 };
@@ -564,19 +599,21 @@ export function KeyDates({ s }: { s: DatesPageSection }) {
           </li>
         ))}
       </ol>
+      {more}
     </Shell>
   );
 }
 
 /** Speakers as portrait cards; without a photo, initials on the brand gradient. */
-export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: string; eventId: string }) {
+export function People({ s, slug, eventId, max, moreHref }: { s: PeoplePageSection; slug: string; eventId: string; /** show at most this many people, the rest behind «نمایش همه» */ max?: number; moreHref?: string }) {
   const center = useContext(LookContext).align === "center";
+  const { shown: items, more } = cut(s.items, max, moreHref, "نفر");
   if (!s.items.length) return null;
-  if (s.style === "compact") return <PeopleCompact s={s} slug={slug} eventId={eventId} center={center} />;
+  if (s.style === "compact") return <PeopleCompact s={s} slug={slug} eventId={eventId} center={center} items={items} more={more} />;
   return (
     <Shell title={s.title?.trim() || "سخنرانان"} eyebrow="چهره‌های همایش">
       <ul className={`flex flex-wrap gap-x-5 gap-y-8 [&>li]:w-[calc(50%-0.625rem)] @xl:[&>li]:w-[calc(33.333%-0.84rem)] @4xl:[&>li]:w-[calc(25%-0.94rem)] ${center ? "justify-center" : ""}`}>
-        {s.items.map((p, i) => {
+        {items.map((p, i) => {
           const initials = p.name
             .replace(/^(دکتر|مهندس|استاد|پروفسور)\s+/, "")
             .split(/\s+/)
@@ -622,16 +659,17 @@ export function People({ s, slug, eventId }: { s: PeoplePageSection; slug: strin
           );
         })}
       </ul>
+      {more}
     </Shell>
   );
 }
 
 /** Small round photos in a row: a committee, the secretaries. */
-function PeopleCompact({ s, slug, eventId, center }: { s: PeoplePageSection; slug: string; eventId: string; center: boolean }) {
+function PeopleCompact({ s, slug, eventId, center, items, more }: { s: PeoplePageSection; slug: string; eventId: string; center: boolean; items: PeoplePageSection["items"]; more: ReactNode }) {
   return (
     <Shell title={s.title?.trim() || "ارکان همایش"} eyebrow="چهره‌های همایش">
       <ul className={`flex flex-wrap gap-x-6 gap-y-5 ${center ? "justify-center" : ""}`}>
-        {s.items.map((p, i) => {
+        {items.map((p, i) => {
           const body = (
             <>
               <span className="mx-auto block size-24 overflow-hidden rounded-full bg-gradient-to-br from-[#0b2a6f] to-[#7b5cff] ring-4 ring-card shadow-[0_14px_30px_-18px_rgb(15_23_42/0.6)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transform-none">
@@ -661,18 +699,20 @@ function PeopleCompact({ s, slug, eventId, center }: { s: PeoplePageSection; slu
           );
         })}
       </ul>
+      {more}
     </Shell>
   );
 }
 
 /** Logo wall; on hover-capable screens logos come into colour under the pointer. */
-export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: string; eventId: string }) {
+export function Sponsors({ s, slug, eventId, max, moreHref }: { s: SponsorsPageSection; slug: string; eventId: string; /** show at most this many logos, the rest behind «نمایش همه» */ max?: number; moreHref?: string }) {
   const center = useContext(LookContext).align === "center";
+  const { shown: items, more } = cut(s.items, max, moreHref, "حامی");
   if (!s.items.length) return null;
   return (
     <Shell title={s.title?.trim() || "حامیان و نمایه‌ها"} eyebrow="همراهان ما">
       <ul className={`flex flex-wrap gap-4 [&>li]:w-[calc(50%-0.5rem)] @xl:[&>li]:w-52 @4xl:[&>li]:w-60 ${center ? "justify-center" : ""}`}>
-        {s.items.map((p, i) => {
+        {items.map((p, i) => {
           const body = p.fileId ? (
             // logos sit on white so they keep their colours in dark mode too
             // eslint-disable-next-line @next/next/no-img-element
@@ -700,6 +740,7 @@ export function Sponsors({ s, slug, eventId }: { s: SponsorsPageSection; slug: s
           );
         })}
       </ul>
+      {more}
     </Shell>
   );
 }
@@ -712,12 +753,13 @@ const FILE_KIND: Record<string, { label: string; cls: string }> = {
   "image/jpeg": { label: "تصویر", cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
 };
 
-export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }> }) {
+export function Downloads({ s, slug, eventId, files, max, moreHref, columns = 1 }: { s: DownloadsPageSection; slug: string; eventId: string; files: Record<string, { mimeType: string; sizeBytes: number }>; /** show at most this many files, the rest behind «نمایش همه» */ max?: number; moreHref?: string; /** 2: side by side where there is room (the section's own page) */ columns?: 1 | 2 }) {
+  const { shown: items, more } = cut(s.items, max, moreHref, "فایل");
   if (!s.items.length) return null;
   return (
     <Shell title={s.title?.trim() || "فایل‌ها"} eyebrow="منابع">
-      <ul className="flex flex-col gap-2">
-        {s.items.map((d, i) => {
+      <ul className={columns === 2 ? "grid gap-2 @3xl:grid-cols-2" : "flex flex-col gap-2"}>
+        {items.map((d, i) => {
           const m = files[d.fileId];
           const kind = (m && FILE_KIND[m.mimeType]) ?? { label: "فایل", cls: "bg-muted text-muted-foreground" };
           return (
@@ -743,13 +785,15 @@ export function Downloads({ s, slug, eventId, files }: { s: DownloadsPageSection
           );
         })}
       </ul>
+      {more}
     </Shell>
   );
 }
 
 /** The first announcement is featured (with its poster); the rest follow as a dated list. */
-export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSection; slug: string; eventId: string }) {
+export function Announcements({ s, slug, eventId, max, moreHref }: { s: AnnouncementsPageSection; slug: string; eventId: string; /** show at most this many announcements, the rest behind «نمایش همه» */ max?: number; moreHref?: string }) {
   const [weekAgo] = useState(() => tehranDay(new Date(Date.now() - 7 * 86_400_000)));
+  const { shown: items, more } = cut(s.items, max, moreHref, "اطلاعیه");
   if (!s.items.length) return null;
   const tile = (date: string, big = false) => {
     const d = new Date(`${date}T12:00:00Z`);
@@ -774,7 +818,7 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
     return (
       <Shell title={s.title?.trim() || "اخبار و اطلاعیه‌ها"} eyebrow="اخبار همایش">
         <ol className="flex flex-col gap-4">
-          {s.items.map((a, i) => (
+          {items.map((a, i) => (
             <li key={i}>
               <article className="flex flex-col gap-4 rounded-[1.5rem] bg-muted/40 p-4 ring-1 ring-border/60 transition-colors hover:bg-muted/60 @lg:p-5 @2xl:p-6">
                 <div className="flex items-start gap-4">
@@ -797,9 +841,10 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
             </li>
           ))}
         </ol>
+        {more}
       </Shell>
     );
-  const [first, ...rest] = s.items;
+  const [first, ...rest] = items;
   const posterHref = (fileId: string) => fileUrl(slug, eventId, fileId);
   return (
     <Shell title={s.title?.trim() || "اطلاعیه‌ها"} eyebrow="اخبار همایش">
@@ -854,6 +899,175 @@ export function Announcements({ s, slug, eventId }: { s: AnnouncementsPageSectio
           ))}
         </ol>
       )}
+      {more}
+    </Shell>
+  );
+}
+
+
+const RATIO: Record<NonNullable<SliderPageSection["ratio"]>, string> = { "21-9": "aspect-[21/9]", "16-9": "aspect-[16/9]", "4-3": "aspect-[4/3]" };
+
+/**
+ * A slider of pictures (poster, gallery, sponsors' banners): one slide at a time, moved by the
+ * arrows, the dots, swipe or the arrow keys. It auto-advances only when the organiser asked for
+ * it, stops on hover, focus and when the visitor prefers reduced motion, and always offers a
+ * pause button (UX: auto-rotating content needs user control).
+ */
+export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: string; eventId: string }) {
+  const track = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const labelId = useId();
+  const items = s.items;
+  const count = items.length;
+  const every = Math.min(30, Math.max(0, s.autoplay ?? 0));
+
+  // the slide nearest the middle of the viewport is the current one (RTL-safe: measured, not computed)
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const mid = el.scrollLeft + el.clientWidth / 2;
+        let best = 0;
+        let near = Infinity;
+        Array.from(el.children).forEach((c, i) => {
+          const child = c as HTMLElement;
+          const d = Math.abs(child.offsetLeft + child.clientWidth / 2 - mid);
+          if (d < near) {
+            near = d;
+            best = i;
+          }
+        });
+        setAt(best);
+      });
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("scroll", update);
+    };
+  }, [count]);
+
+  const go = (i: number, smooth = true) => {
+    const el = track.current;
+    const child = el?.children[((i % count) + count) % count] as HTMLElement | undefined;
+    if (!el || !child) return;
+    el.scrollTo({ left: child.offsetLeft - (el.clientWidth - child.clientWidth) / 2, behavior: smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+  };
+
+  useEffect(() => {
+    if (!every || count < 2 || paused || stopped) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => go(at + 1), every * 1000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, count, every, paused, stopped]);
+
+  if (!count) return null;
+  const fit = s.fit ?? "cover";
+  // the frame never outgrows the screen: a 21/9 box in a full-width row would otherwise be ~700px tall
+  const box = fit === "cover" ? `${RATIO[s.ratio ?? "16-9"]} max-h-[min(72svh,34rem)] w-full` : "w-full";
+  const arrow =
+    "grid size-11 place-items-center rounded-full bg-black/35 text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-black/60 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transform-none";
+  return (
+    <Shell title={s.title?.trim() || undefined} eyebrow="گالری">
+      <div
+        role="group"
+        aria-roledescription="اسلایدر"
+        aria-labelledby={labelId}
+        className="relative"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={() => setPaused(false)}
+        onKeyDown={(e) => {
+          // RTL: the right arrow goes to the previous slide
+          if (e.key === "ArrowLeft") go(at + 1);
+          else if (e.key === "ArrowRight") go(at - 1);
+          else return;
+          e.preventDefault();
+        }}
+      >
+        <span id={labelId} className="sr-only">
+          {s.title?.trim() || "تصاویر"} — {toFaDigits(String(count))} اسلاید
+        </span>
+        <ul ref={track} tabIndex={0} className="flex snap-x snap-mandatory gap-4 overflow-x-auto rounded-[1.5rem] pb-2 [-ms-overflow-style:none] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary [&::-webkit-scrollbar]:hidden">
+          {items.map((it, i) => {
+            const picture = (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={fileUrl(slug, eventId, it.fileId)}
+                alt={it.caption ?? ""}
+                loading={i === 0 ? "eager" : "lazy"}
+                className={fit === "cover" ? "block size-full object-cover" : "mx-auto block max-h-[min(72svh,34rem)] w-auto max-w-full object-contain"}
+              />
+            );
+            return (
+              <li key={i} aria-roledescription="اسلاید" aria-label={`${toFaDigits(String(i + 1))} از ${toFaDigits(String(count))}`} aria-hidden={i !== at || undefined} className="w-full shrink-0 snap-center">
+                <figure className={`relative isolate overflow-hidden rounded-[1.25rem] bg-slate-950/90 ring-1 ring-border/60 shadow-[0_30px_60px_-45px_rgb(15_23_42/0.8)] ${box}`}>
+                  {it.link ? (
+                    <a href={it.link} target="_blank" rel="noopener noreferrer" className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                      {picture}
+                    </a>
+                  ) : (
+                    picture
+                  )}
+                  {(it.caption || it.body) && (
+                    <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/45 to-transparent p-4 text-white @md:p-6">
+                      {it.caption && <p className="text-lg leading-8 font-black text-balance @md:text-xl">{it.caption}</p>}
+                      {it.body && <p className="mt-1 max-w-2xl text-sm leading-7 text-white/85">{it.body}</p>}
+                    </figcaption>
+                  )}
+                </figure>
+              </li>
+            );
+          })}
+        </ul>
+        {count > 1 && (
+          <>
+            <button type="button" aria-label="اسلاید قبلی" onClick={() => go(at - 1)} className={`absolute end-3 top-[calc(50%-0.75rem)] -translate-y-1/2 ${arrow}`}>
+              <ChevronRight aria-hidden className="size-5" />
+            </button>
+            <button type="button" aria-label="اسلاید بعدی" onClick={() => go(at + 1)} className={`absolute start-3 top-[calc(50%-0.75rem)] -translate-y-1/2 ${arrow}`}>
+              <ChevronLeft aria-hidden className="size-5" />
+            </button>
+            {/* where you are, for a slider of more than a handful of pictures */}
+            <p className="pointer-events-none absolute end-3 top-3 rounded-full bg-black/40 px-2.5 py-1 text-xs font-bold text-white tabular ring-1 ring-white/20 backdrop-blur-md">
+              {toFaDigits(String(at + 1))} / {toFaDigits(String(count))}
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-3">
+              <ol className="flex items-center gap-2">
+                {items.map((_, i) => (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      aria-label={`اسلاید ${toFaDigits(String(i + 1))}`}
+                      aria-current={i === at || undefined}
+                      onClick={() => go(i)}
+                      className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${i === at ? "w-7 bg-primary" : "w-2.5 bg-border hover:bg-muted-foreground/50"}`}
+                    />
+                  </li>
+                ))}
+              </ol>
+              {!!every && (
+                <button
+                  type="button"
+                  aria-label={stopped ? "پخش خودکار اسلایدها" : "توقف پخش خودکار"}
+                  onClick={() => setStopped((x) => !x)}
+                  className="grid size-9 place-items-center rounded-full text-muted-foreground ring-1 ring-border/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {stopped ? <Play aria-hidden className="size-4" /> : <Pause aria-hidden className="size-4" />}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </Shell>
   );
 }

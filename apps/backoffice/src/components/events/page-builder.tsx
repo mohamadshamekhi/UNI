@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FULL_BLEED } from "@uni/shared/ui/conference";
 import { SectionPreview } from "./page-preview";
-import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, Monitor, MonitorPlay, RotateCcw, Save, Smartphone, Tablet, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Loader2, Monitor, MonitorPlay, RotateCcw, Save, Smartphone, Tablet, BarChart3, CalendarClock, CalendarPlus, Download, Handshake, Image as ImageIcon, Images, Megaphone, MousePointerClick, Type, Users, List as ListIcon, type LucideIcon, ExternalLink, Eye, EyeOff, FileUp, GripVertical, ImagePlus, Plus, Rows3, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtBytes } from "@uni/shared/format";
@@ -11,7 +11,7 @@ import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { JalaliDateInput } from "@uni/shared/ui/jalali-date-input";
 import { useToast } from "@uni/shared/ui/toast";
-import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, LinksPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SponsorsPageSection } from "@uni/shared/types";
+import type { TextPageSection, AnnouncementsPageSection, BannerPageSection, BuiltinPageSection, CtaPageSection, LinksPageSection, StatsPageSection, DatesPageSection, DownloadsPageSection, EventDetail, EventPage, EventPageSection, PageRow, PeoplePageSection, RowBackground, RowLayout, SectionAlign, SectionVariant, SliderPageSection, SponsorsPageSection } from "@uni/shared/types";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 
@@ -57,13 +57,15 @@ const LABEL: Record<EventPageSection["type"], string> = {
   text: "متن آزاد",
   stats: "آمار (اعداد بزرگ)",
   links: "پیوندها (منوی کناری)",
+  slider: "اسلایدر تصاویر",
   cta: "دعوت به اقدام",
 };
 
 /** Sections organisers can add; the event's own blocks are always there already. */
-type AddableType = "banner" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta" | "links";
+type AddableType = "banner" | "slider" | "dates" | "people" | "sponsors" | "downloads" | "announcements" | "text" | "stats" | "cta" | "links";
 const ADDABLE: { type: AddableType; label: string; hint: string; icon: LucideIcon }[] = [
   { type: "banner", label: "بنر", hint: "تصویر عریض با زیرعنوان", icon: ImageIcon },
+  { type: "slider", label: "اسلایدر", hint: "چند تصویر با گردش خودکار", icon: Images },
   { type: "stats", label: "آمار", hint: "۱۲۰ مقاله، ۴۰ سخنران…", icon: BarChart3 },
   { type: "dates", label: "تاریخ‌های مهم", hint: "جدول زمانی مهلت‌ها", icon: CalendarClock },
   { type: "people", label: "سخنرانان", hint: "عکس، نام و سمت", icon: Users },
@@ -75,7 +77,7 @@ const ADDABLE: { type: AddableType; label: string; hint: string; icon: LucideIco
   { type: "links", label: "پیوندها", hint: "منوی کناری، دسترسی سریع", icon: ListIcon },
 ];
 
-const ADDED: EventPageSection["type"][] = ["banner", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"];
+const ADDED: EventPageSection["type"][] = ["banner", "slider", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"];
 type FileMeta = Record<string, { mimeType: string; sizeBytes: number }>;
 const isBuiltin = (s: EventPageSection) => !ADDED.includes(s.type);
 
@@ -102,6 +104,8 @@ const defaultRows = (sections: EventPageSection[]): PageRow[] => {
 const newSection = (type: AddableType): EventPageSection => {
   const id = newId();
   switch (type) {
+    case "slider":
+      return { id, type, title: "", items: [], fit: "cover", ratio: "16-9", autoplay: 6 };
     case "dates":
       return { id, type, title: "تاریخ‌های مهم", rows: [] };
     case "people":
@@ -259,6 +263,7 @@ export function PageBuilder({ slug, eventId, page, portalUrl, disabled, dates, f
     if (sections.some((s) => s.type === "announcements" && s.items.some((a) => !a.title.trim() || !a.date))) return toast("هر اطلاعیه باید عنوان و تاریخ داشته باشد.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => !p.name.trim()))) return toast("نام هر حامی را بنویسید؛ برای کسانی که تصویر را نمی‌بینند هم خوانده می‌شود.");
     if (sections.some((s) => s.type === "sponsors" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند حامی باید با http:// یا https:// شروع شود.");
+    if (sections.some((s) => s.type === "slider" && s.items.some((p) => p.link && !/^https?:\/\/\S+$/.test(p.link)))) return toast("پیوند اسلاید باید با http:// یا https:// شروع شود.");
     if (sections.some((s) => s.type === "stats" && s.items.some((it) => !it.value.trim() || !it.label.trim()))) return toast("هر عدد «آمار» باید مقدار و عنوان داشته باشد.");
     if (sections.some((s) => s.type === "cta" && !s.title.trim())) return toast("برای «دعوت به اقدام» یک عنوان بنویسید.");
     if (sections.some((s) => s.type === "links" && s.items.some((l) => !l.label.trim() || !/^https?:\/\/\S+$/.test(l.url)))) return toast("هر پیوند باید عنوان و نشانی‌ای داشته باشد که با http:// یا https:// شروع شود.");
@@ -889,6 +894,7 @@ function Content({ s, slug, eventId, dates, files, onChange }: { s: EventPageSec
   if (s.type === "announcements") return <AnnouncementsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
   if (s.type === "downloads") return <DownloadsEditor s={s} slug={slug} files={files} onChange={onChange} />;
   if (s.type === "sponsors") return <SponsorsEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
+  if (s.type === "slider") return <SliderEditor s={s} slug={slug} eventId={eventId} onChange={onChange} />;
   if (s.type === "stats") return <StatsEditor s={s} onChange={onChange} />;
   if (s.type === "links") return <LinksEditor s={s} onChange={onChange} />;
   if (s.type === "cta") return <CtaEditor s={s} onChange={onChange} />;
@@ -1127,6 +1133,135 @@ function PeopleEditor({ s, slug, eventId, onChange }: { s: PeoplePageSection; sl
         <Plus aria-hidden className="size-4" />
         افزودن نفر
       </Button>
+    </div>
+  );
+}
+
+type Slide = SliderPageSection["items"][number];
+
+/** Slides of a picture slider: upload, caption, link, and how it runs. */
+function SliderEditor({ s, slug, eventId, onChange }: { s: SliderPageSection; slug: string; eventId: string; onChange: (p: Partial<SliderPageSection>) => void }) {
+  const toast = useToast();
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<number | "new" | null>(null);
+  const items = s.items;
+  const setItems = (next: Slide[]) => onChange({ items: next });
+  const setItem = (i: number, p: Partial<Slide>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const swap = (i: number, j: number) => {
+    const next = [...items];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setItems(next);
+  };
+  const upload = (f: File, at: number | "new") => {
+    setBusy(at);
+    void uploadFile(slug, f, "news_image")
+      .then(
+        (m) => {
+          setPreviews((x) => ({ ...x, [m.id]: URL.createObjectURL(f) }));
+          if (at === "new") setItems([...items, { fileId: m.id }]);
+          else setItem(at, { fileId: m.id });
+        },
+        (err) => toast(errorMessage(err)),
+      )
+      .finally(() => setBusy(null));
+  };
+  const src = (id: string) => previews[id] ?? `/api/proxy/v1/tenants/${slug}/events/${eventId}/files/${id}`;
+  return (
+    <div className="flex flex-col gap-4 border-t border-border px-3 py-3">
+      <Field label="عنوان بخش" hint="خالی یعنی اسلایدر بدون عنوان نمایش داده می‌شود.">
+        {(p) => <Input {...p} value={s.title ?? ""} maxLength={120} placeholder="مثلاً: گالری تصاویر" onChange={(e) => onChange({ title: e.target.value })} />}
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="نمایش تصویر">
+          {(p) => (
+            <Select {...p} value={s.fit ?? "cover"} onChange={(e) => onChange({ fit: e.target.value as "cover" | "auto" })}>
+              <option value="cover">هم‌اندازه (برش‌خورده در یک قاب)</option>
+              <option value="auto">کامل (هر تصویر با نسبت خودش)</option>
+            </Select>
+          )}
+        </Field>
+        <Field label="نسبت قاب" hint="فقط در حالت هم‌اندازه">
+          {(p) => (
+            <Select {...p} value={s.ratio ?? "16-9"} disabled={(s.fit ?? "cover") !== "cover"} onChange={(e) => onChange({ ratio: e.target.value as SliderPageSection["ratio"] })}>
+              <option value="21-9">عریض (۲۱:۹)</option>
+              <option value="16-9">استاندارد (۱۶:۹)</option>
+              <option value="4-3">بلند (۴:۳)</option>
+            </Select>
+          )}
+        </Field>
+        <Field label="گردش خودکار" hint="«بدون گردش» یعنی فقط با دکمه‌ها جابه‌جا می‌شود.">
+          {(p) => (
+            <Select {...p} value={String(s.autoplay ?? 0)} onChange={(e) => onChange({ autoplay: Number(e.target.value) || undefined })}>
+              <option value="0">بدون گردش خودکار</option>
+              <option value="4">هر ۴ ثانیه</option>
+              <option value="6">هر ۶ ثانیه</option>
+              <option value="10">هر ۱۰ ثانیه</option>
+            </Select>
+          )}
+        </Field>
+      </div>
+      {items.length === 0 ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">هنوز تصویری اضافه نشده است؛ دست‌کم دو تصویر اسلایدر را معنادار می‌کند.</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {items.map((it, i) => {
+            const n = (i + 1).toLocaleString("fa-IR");
+            return (
+              <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl border border-border p-3">
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className="grid h-16 w-24 place-items-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src(it.fileId)} alt="" className="size-full object-cover" />
+                  </span>
+                  <label className="cursor-pointer text-xs text-primary underline">
+                    {busy === i ? "در حال بارگذاری…" : "تعویض تصویر"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      aria-label={`تصویر اسلاید ${n}`}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) upload(f, i);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <Input aria-label={`عنوان اسلاید ${n}`} placeholder="عنوان روی تصویر (اختیاری)" value={it.caption ?? ""} maxLength={160} onChange={(e) => setItem(i, { caption: e.target.value || undefined })} />
+                  <Input aria-label={`توضیح اسلاید ${n}`} placeholder="یک خط توضیح (اختیاری)" value={it.body ?? ""} maxLength={500} onChange={(e) => setItem(i, { body: e.target.value || undefined })} />
+                  <Input aria-label={`پیوند اسلاید ${n}`} dir="ltr" type="url" placeholder="https://… (اختیاری)" value={it.link ?? ""} maxLength={500} onChange={(e) => setItem(i, { link: e.target.value || undefined })} />
+                </div>
+                <div className="flex items-center gap-1">
+                  <IconButton label={`بالاتر بردن اسلاید ${n}`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
+                    <ArrowUp aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`پایین‌تر بردن اسلاید ${n}`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)}>
+                    <ArrowDown aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`حذف اسلاید ${n}`} onClick={() => setItems(items.filter((_, j) => j !== i))}>
+                    <Trash2 aria-hidden className="size-4 text-danger" />
+                  </IconButton>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm font-semibold hover:bg-muted/70 ${items.length >= 20 ? "pointer-events-none opacity-40" : ""}`}>
+        <Plus aria-hidden className="size-4" />
+        {busy === "new" ? "در حال بارگذاری…" : "افزودن تصویر"}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) upload(f, "new");
+            e.target.value = "";
+          }}
+        />
+      </label>
     </div>
   );
 }

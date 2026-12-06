@@ -13,7 +13,7 @@ import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
 import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
-import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Links, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SectionNav, Sponsors } from "@uni/shared/ui/conference";
+import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Links, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SECTION_CAP as CAP, SectionNav, Slider, Sponsors } from "@uni/shared/ui/conference";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -77,6 +77,8 @@ export default function EventPage() {
         const header = visible.find((sec) => sec.type === "header") as BuiltinPageSection | undefined;
         const coverInHero = !!header && !header.fileId && !!e.coverFileId;
         const heroImage = header?.fileId ? fileUrl(slug, e.id, header.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
+        // long lists are cut here and continue on the section's own page («نمایش همه»)
+        const sectionHref = (sectionId: string) => `/${slug}/events/${e.id}/sections/${sectionId}`;
         const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
           cover: () =>
             e.coverFileId && !coverInHero && (
@@ -230,27 +232,29 @@ export default function EventPage() {
           </aside>
           ),
           banner: (sec) => (sec.type === "banner" ? <Banner s={sec} slug={slug} eventId={e.id} /> : null),
-          dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} /> : null),
-          people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} /> : null),
-          sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} /> : null),
+          dates: (sec) => (sec.type === "dates" ? <KeyDates s={sec} max={CAP.dates} moreHref={sectionHref(sec.id)} /> : null),
+          people: (sec) => (sec.type === "people" ? <People s={sec} slug={slug} eventId={e.id} max={sec.style === "compact" ? CAP.peopleCompact : CAP.people} moreHref={sectionHref(sec.id)} /> : null),
+          sponsors: (sec) => (sec.type === "sponsors" ? <Sponsors s={sec} slug={slug} eventId={e.id} max={CAP.sponsors} moreHref={sectionHref(sec.id)} /> : null),
           text: (sec) => (sec.type === "text" ? <FreeText s={sec} /> : null),
           stats: (sec) => (sec.type === "stats" ? <Stats s={sec} /> : null),
-          links: (sec) => (sec.type === "links" ? <Links s={sec} /> : null),
+          links: (sec) => (sec.type === "links" ? <Links s={sec} max={CAP.links} moreHref={sectionHref(sec.id)} /> : null),
+          slider: (sec) => (sec.type === "slider" ? <Slider s={sec} slug={slug} eventId={e.id} /> : null),
           cta: (sec) => {
             if (sec.type !== "cta") return null;
             // a button only where it leads somewhere now (registration open, call open)
             const href = sec.target === "link" ? (sec.link ?? null) : sec.target === "call" ? (e.callForPapers?.open ? "#call" : null) : e.registration.open && !(e.mine && e.mine.status !== "cancelled") ? "#register" : null;
             return <Cta s={sec} href={href} />;
           },
-          announcements: (sec) => (sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} /> : null),
-          downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} /> : null),
+          announcements: (sec) =>
+            sec.type === "announcements" ? <Announcements s={sec} slug={slug} eventId={e.id} max={sec.style === "feed" ? CAP.announcementsFeed : CAP.announcements} moreHref={sectionHref(sec.id)} /> : null,
+          downloads: (sec) => (sec.type === "downloads" ? <Downloads s={sec} slug={slug} eventId={e.id} files={e.pageFiles ?? {}} max={CAP.downloads} moreHref={sectionHref(sec.id)} /> : null),
         };
         // the organiser's rows (panel → «صفحه همایش»): bands of columns holding sections
         const byId = new Map(visible.map((sec) => [sec.id, sec] as const));
         const rows = (e.page?.rows ?? [])
           .map((r) => ({ ...r, columns: r.columns.map((col) => col.map((id) => byId.get(id)).filter((sec): sec is EventPageSection => !!sec && (sec.type === "header" || !!blocks[sec.type]?.(sec)))) }))
           .filter((r) => r.columns.some((c) => c.length));
-        const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن", stats: "در یک نگاه" };
+        const NAV: Record<string, string> = { details: "مشخصات", description: "درباره", registration: "ثبت‌نام", dates: "تاریخ‌های مهم", people: "سخنرانان", sponsors: "حامیان", downloads: "فایل‌ها", announcements: "اطلاعیه‌ها", text: "متن", stats: "در یک نگاه", slider: "تصاویر" };
         const navItems = rows
           .flatMap((r) => r.columns.flat())
           .filter((sec) => NAV[sec.type])
@@ -333,7 +337,7 @@ export default function EventPage() {
 /** the narrow column of a two-thirds / one-third row stays in view while the wide one scrolls */
 const narrow = (layout: RowLayout, column: number) => (layout === "2-1" && column === 1) || (layout === "1-2" && column === 0);
 /** blocks drawn in the shared section frame (they take the heading, eyebrow and intro themselves) */
-const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links"]);
+const SHELLED = new Set(["description", "dates", "people", "sponsors", "downloads", "announcements", "text", "stats", "cta", "links", "slider"]);
 
 /** ticket notches: each half of a piece masks one round bite out of a corner (top or bottom edge) */
 const notchMask = (edge: "0" | "100%") => `radial-gradient(circle at 0 ${edge}, transparent 14px, #000 14.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% ${edge}, transparent 14px, #000 14.5px) right / 51% 100% no-repeat`;

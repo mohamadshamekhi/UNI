@@ -128,6 +128,28 @@ const sectionSchema = z.union([
   z
     .object({
       ...common,
+      type: z.literal('slider'),
+      title: z.string().max(120).optional(),
+      items: z
+        .array(
+          z
+            .object({
+              fileId: z.string().uuid(),
+              caption: z.string().max(160).optional(),
+              body: z.string().max(500).optional(),
+              link: z.string().url().max(500).optional(),
+            })
+            .strict(),
+        )
+        .max(20),
+      fit: z.enum(['cover', 'auto']).optional(),
+      ratio: z.enum(['21-9', '16-9', '4-3']).optional(),
+      autoplay: z.number().int().min(0).max(30).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
       type: z.literal('links'),
       title: z.string().max(120).optional(),
       items: z.array(z.object({ label: z.string().trim().min(1).max(120), url: z.string().url().max(500) }).strict()).max(20),
@@ -247,6 +269,7 @@ export function pageFileIds(page: EventPage | null | undefined): string[] {
   return (page?.sections ?? []).flatMap((s) => {
     if (s.type === 'banner' || s.type === 'header') return s.fileId ? [s.fileId] : [];
     if (s.type === 'people' || s.type === 'sponsors' || s.type === 'announcements') return s.items.flatMap((p) => (p.fileId ? [p.fileId] : []));
+    if (s.type === 'slider') return s.items.map((p) => p.fileId);
     if (s.type === 'downloads') return s.items.map((d) => d.fileId);
     return [];
   });
