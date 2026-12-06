@@ -918,6 +918,10 @@ export const events = pgTable('events', {
   paperFlow: jsonb('paper_flow').$type<PaperFlow | null>(),
   /** conference page layout (migration 0015); null = the standard event page */
   page: jsonb('page').$type<EventPage | null>(),
+  /** companions (EVT-11): whether they may be brought, what one costs and how many */
+  companionsEnabled: boolean('companions_enabled').notNull().default(false),
+  companionFee: bigint('companion_fee', { mode: 'number' }).notNull().default(0),
+  companionMax: integer('companion_max').notNull().default(2),
   newsPostId: uuid('news_post_id'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),
@@ -1000,6 +1004,63 @@ export const eventDiscounts = pgTable('event_discounts', {
   ticketIds: uuid('ticket_ids').array().notNull().default(sql`'{}'`),
   active: boolean('active').notNull().default(true),
   createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+});
+
+export type AddonKind = 'meal' | 'accommodation' | 'transfer' | 'tour' | 'other';
+
+/** A workshop of the conference: its own presenter, room, clock and certificate (EVT-11). */
+export const eventWorkshops = pgTable('event_workshops', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  dayId: uuid('day_id'),
+  title: text('title').notNull(),
+  description: text('description'),
+  presenter: text('presenter'),
+  startsAt: ts('starts_at'),
+  endsAt: ts('ends_at'),
+  room: text('room'),
+  capacity: integer('capacity'),
+  amount: bigint('amount', { mode: 'number' }).notNull().default(0),
+  certificate: boolean('certificate').notNull().default(false),
+  forCompanions: boolean('for_companions').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Meals, beds and the rest, bought for one day of the conference. */
+export const eventAddons = pgTable('event_addons', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  dayId: uuid('day_id'),
+  kind: text('kind').$type<AddonKind>().notNull(),
+  title: text('title').notNull(),
+  note: text('note'),
+  amount: bigint('amount', { mode: 'number' }).notNull().default(0),
+  capacity: integer('capacity'),
+  maxQty: integer('max_qty').notNull().default(1),
+  forCompanions: boolean('for_companions').notNull().default(true),
+  active: boolean('active').notNull().default(true),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Someone brought along: a named person with a badge of their own, not an account. */
+export const eventCompanions = pgTable('event_companions', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  registrationId: uuid('registration_id').notNull(),
+  fullName: text('full_name').notNull(),
+  nationalId: text('national_id'),
+  relation: text('relation'),
+  mobile: text('mobile'),
+  code: text('code').notNull(),
+  attendedAt: ts('attended_at'),
   createdAt: createdAt(),
 });
 

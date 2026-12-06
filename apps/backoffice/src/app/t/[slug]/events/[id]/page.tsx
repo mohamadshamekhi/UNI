@@ -50,6 +50,9 @@ interface EventRow {
   allowCancel: boolean;
   form: FormFieldDef[];
   feeAmount: number | null;
+  companionsEnabled: boolean;
+  companionFee: number;
+  companionMax: number;
   paperTrackId: string | null;
   paperDeadline: string | null;
   paperRule: RegistrationRule | null;
@@ -78,6 +81,9 @@ const blank = (): Omit<EventRow, "id" | "status" | "counts"> => {
   const start = new Date(Date.now() + 7 * 86_400_000);
   start.setHours(10, 0, 0, 0);
   return {
+    companionsEnabled: false,
+    companionFee: 0,
+    companionMax: 2,
     title: "",
     descriptionHtml: "",
     category: "",
@@ -239,7 +245,7 @@ function EventEditor({ event }: { event?: EventRow }) {
       {tab === "registrations" && event ? (
         <Registrations event={event} />
       ) : tab === "tickets" && event ? (
-        <TicketsEditor slug={slug} eventId={event.id} disabled={!!closed} />
+        <TicketsEditor slug={slug} eventId={event.id} event={event} disabled={!!closed} />
       ) : tab === "page" && event ? (
         <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} files={event.pageFiles} dates={{ startsAt: event.startsAt, paperDeadline: event.paperDeadline, registrationDeadline: event.registrationDeadline }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
       ) : (

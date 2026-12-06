@@ -127,6 +127,10 @@ class EventBody {
   @IsOptional() @IsArray() form?: unknown[];
   @IsOptional() @IsUUID() newsPostId?: string | null;
   @IsOptional() @IsInt() @Min(1000) @Max(100_000_000_000) feeAmount?: number | null;
+  /** companions (EVT-11): whether they are allowed, what one costs and how many */
+  @IsOptional() @IsBoolean() companionsEnabled?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) companionFee?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10) companionMax?: number;
   @IsOptional() @IsUUID() paperTrackId?: string | null;
   @IsOptional() @IsDateString() paperDeadline?: string | null;
   @IsOptional() @IsObject() paperRule?: RegistrationRule | null;
@@ -155,6 +159,10 @@ class EventPatch {
   @IsOptional() @IsArray() form?: unknown[];
   @IsOptional() @IsUUID() newsPostId?: string | null;
   @IsOptional() @IsInt() @Min(1000) @Max(100_000_000_000) feeAmount?: number | null;
+  /** companions (EVT-11): whether they are allowed, what one costs and how many */
+  @IsOptional() @IsBoolean() companionsEnabled?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) companionFee?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10) companionMax?: number;
   @IsOptional() @IsUUID() paperTrackId?: string | null;
   @IsOptional() @IsDateString() paperDeadline?: string | null;
   @IsOptional() @IsObject() paperRule?: RegistrationRule | null;
@@ -171,16 +179,10 @@ class EventsQuery extends PageQuery {
   @IsOptional() @Transform(({ value }) => value === true || value === 'true' || value === '1') @IsBoolean() upcoming?: boolean;
 }
 
+/** The basket itself is checked by zod in the service (EVT-10/11); here it only has to arrive. */
 class RegisterBody {
   @IsOptional() @IsObject() answers?: Record<string, unknown>;
-  /** EVT-10: which registration group, and an optional discount code */
-  @IsOptional() @IsUUID() ticketId?: string;
-  @IsOptional() @IsString() @MaxLength(32) discountCode?: string;
-}
-
-class QuoteBody {
-  @IsOptional() @IsUUID() ticketId?: string;
-  @IsOptional() @IsString() @MaxLength(32) discountCode?: string;
+  @IsOptional() @IsObject() basket?: Record<string, unknown>;
 }
 
 /** The whole day list of a conference, saved at once. */
@@ -404,14 +406,14 @@ export class EventsController {
 
   @Post('events/:id/registrations')
   register(@Param('id', ParseUUIDPipe) id: string, @Body() body: RegisterBody) {
-    return this.events.register(id, body.answers, body.ticketId ?? null, body.discountCode ?? null);
+    return this.events.register(id, body.answers, body.basket ?? {});
   }
 
-  /** What this person would pay for a group, with a discount code applied (EVT-10). */
+  /** What this basket would cost: group, workshops, the day's extras, companions, code (EVT-10/11). */
   @Post('events/:id/quote')
   @HttpCode(200)
-  quote(@Param('id', ParseUUIDPipe) id: string, @Body() body: QuoteBody) {
-    return this.events.quote(id, body.ticketId ?? null, body.discountCode ?? null);
+  quote(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.events.quote(id, body);
   }
 
   @Get('me/event-registrations')
@@ -553,6 +555,46 @@ export class EventsAdminController {
   @Delete('events/:id/discounts/:discountId')
   disableDiscount(@Param('id', ParseUUIDPipe) id: string, @Param('discountId', ParseUUIDPipe) discountId: string) {
     return this.events.removeDiscount(id, discountId);
+  }
+
+  @Get('events/:id/workshops')
+  workshops(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.workshops(id);
+  }
+
+  @Post('events/:id/workshops')
+  createWorkshop(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveWorkshop(id, body);
+  }
+
+  @Patch('events/:id/workshops/:workshopId')
+  updateWorkshop(@Param('id', ParseUUIDPipe) id: string, @Param('workshopId', ParseUUIDPipe) workshopId: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveWorkshop(id, body, workshopId);
+  }
+
+  @Delete('events/:id/workshops/:workshopId')
+  deleteWorkshop(@Param('id', ParseUUIDPipe) id: string, @Param('workshopId', ParseUUIDPipe) workshopId: string) {
+    return this.events.removeWorkshop(id, workshopId);
+  }
+
+  @Get('events/:id/addons')
+  addons(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.addons(id);
+  }
+
+  @Post('events/:id/addons')
+  createAddon(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveAddon(id, body);
+  }
+
+  @Patch('events/:id/addons/:addonId')
+  updateAddon(@Param('id', ParseUUIDPipe) id: string, @Param('addonId', ParseUUIDPipe) addonId: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveAddon(id, body, addonId);
+  }
+
+  @Delete('events/:id/addons/:addonId')
+  deleteAddon(@Param('id', ParseUUIDPipe) id: string, @Param('addonId', ParseUUIDPipe) addonId: string) {
+    return this.events.removeAddon(id, addonId);
   }
 
   @Post('event-registrations/:id/attendance')

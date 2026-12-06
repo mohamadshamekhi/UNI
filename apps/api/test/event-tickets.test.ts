@@ -113,7 +113,7 @@ describe('registration groups, discount codes and conference days', () => {
   it('registering with a paid group raises an invoice for the discounted total, once', async () => {
     const s = await student();
     const me = as(s.token, tf.slug);
-    const r = (await t.http.post(`/v1/events/${ev}/registrations`).set(me).send({ answers: {}, ticketId: studentTicket, discountCode: 'early1404' }).expect(201)).body;
+    const r = (await t.http.post(`/v1/events/${ev}/registrations`).set(me).send({ answers: {}, basket: { ticketId: studentTicket, discountCode: 'early1404' } }).expect(201)).body;
     expect(r.status).toBe('awaiting_payment');
     expect(r.paymentId).toBeTruthy();
     const pay = (await t.http.get(`/v1/payments/${r.paymentId}`).set(me).expect(200)).body;
@@ -123,20 +123,20 @@ describe('registration groups, discount codes and conference days', () => {
     await t.http
       .post(`/v1/events/${ev}/registrations`)
       .set(as(other.token, tf.slug))
-      .send({ answers: {}, ticketId: studentTicket, discountCode: 'early1404' })
+      .send({ answers: {}, basket: { ticketId: studentTicket, discountCode: 'early1404' } })
       .expect(409);
   });
 
   it('a free group needs no payment, and a full group turns people away', async () => {
     const s = await student();
-    const free = (await t.http.post(`/v1/events/${ev}/registrations`).set(as(s.token, tf.slug)).send({ answers: {}, ticketId: freeTicket }).expect(201)).body;
+    const free = (await t.http.post(`/v1/events/${ev}/registrations`).set(as(s.token, tf.slug)).send({ answers: {}, basket: { ticketId: freeTicket } }).expect(201)).body;
     expect(free.status).toBe('registered');
     expect(free.paymentId).toBeNull();
     // the student group had two seats: one went above, one goes here, the third is turned away
     const second = await student();
-    await t.http.post(`/v1/events/${ev}/registrations`).set(as(second.token, tf.slug)).send({ answers: {}, ticketId: studentTicket }).expect(201);
+    await t.http.post(`/v1/events/${ev}/registrations`).set(as(second.token, tf.slug)).send({ answers: {}, basket: { ticketId: studentTicket } }).expect(201);
     const third = await student();
-    await t.http.post(`/v1/events/${ev}/registrations`).set(as(third.token, tf.slug)).send({ answers: {}, ticketId: studentTicket }).expect(409);
+    await t.http.post(`/v1/events/${ev}/registrations`).set(as(third.token, tf.slug)).send({ answers: {}, basket: { ticketId: studentTicket } }).expect(409);
   });
 
   it('a group with registrations is kept, and the organiser sees what each person paid', async () => {
@@ -147,5 +147,153 @@ describe('registration groups, discount codes and conference days', () => {
     const csv = await t.http.get(`/v1/admin/events/${ev}/registrations.csv`).set(admin()).expect(200);
     expect(csv.text).toContain('گروه ثبت‌نام');
     expect(csv.text).toContain('EARLY1404');
+  });
+});
+
+/**
+ * EVT-11 — the rest of the basket: a workshop on a given day, the meals and beds of that day,
+ * and the companions a participant brings. One invoice still comes out of it.
+ */
+describe('workshops, the day’s extras and companions', () => {
+  let t: TestApp;
+  let tf: TenantFixture;
+  let unit = '';
+  let ev = '';
+  let ticket = '';
+  let day = '';
+  let workshop = '';
+  let lunch = '';
+  let bed = '';
+  const admin = () => as(tf.adminToken, tf.slug);
+
+  async function student() {
+    const s = await registerStudent(t, tf, unit);
+    await t.http.post(`/v1/admin/memberships/${s.membershipId}/approve`).set(admin()).send({}).expect(200);
+    return { token: await login(t, s.mobile, s.password), userId: s.userId };
+  }
+
+  beforeAll(async () => {
+    t = await startApp();
+    const platform = await createPlatformAdmin(t);
+    tf = await createTenant(t, platform.token);
+    unit = (await createUnit(t, tf, 'دانشکده صنایع غذایی')).id;
+    const start = new Date(Date.now() + 40 * 86_400_000);
+    ev = (
+      await t.http
+        .post('/v1/admin/events')
+        .set(admin())
+        .send({
+          title: 'کنگره دو روزه',
+          startsAt: start.toISOString(),
+          endsAt: new Date(start.getTime() + 86_400_000).toISOString(),
+          visibility: 'public',
+          registrationRule: { members: true },
+          companionsEnabled: true,
+          companionFee: 500_000,
+          companionMax: 2,
+        })
+        .expect(201)
+    ).body.id;
+    await t.http.post(`/v1/admin/events/${ev}/status`).set(admin()).send({ status: 'registration_open' }).expect(200);
+    const d = start.toISOString().slice(0, 10);
+    await t.http.post(`/v1/admin/events/${ev}/days`).set(admin()).send({ days: [{ day: d, title: 'روز اول' }] }).expect(200);
+    day = (await t.http.get(`/v1/admin/events/${ev}/days`).set(admin()).expect(200)).body[0].id;
+    ticket = (await t.http.post(`/v1/admin/events/${ev}/tickets`).set(admin()).send({ title: 'آزاد', amount: 2_000_000 }).expect(201)).body.id;
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('the organiser hangs a workshop and the day’s meals off a day of the conference', async () => {
+    workshop = (
+      await t.http
+        .post(`/v1/admin/events/${ev}/workshops`)
+        .set(admin())
+        .send({ dayId: day, title: 'کارگاه طیف‌سنجی', presenter: 'دکتر شاهوی', room: 'سالن ۲', capacity: 1, amount: 800_000, certificate: true })
+        .expect(201)
+    ).body.id;
+    lunch = (await t.http.post(`/v1/admin/events/${ev}/addons`).set(admin()).send({ dayId: day, kind: 'meal', title: 'ناهار روز اول', amount: 300_000, maxQty: 4 }).expect(201)).body.id;
+    bed = (await t.http.post(`/v1/admin/events/${ev}/addons`).set(admin()).send({ dayId: day, kind: 'accommodation', title: 'اسکان شب اول', amount: 1_200_000, forCompanions: false }).expect(201)).body.id;
+    // a workshop that ends before it starts is nonsense
+    await t.http
+      .post(`/v1/admin/events/${ev}/workshops`)
+      .set(admin())
+      .send({ title: 'نامعتبر', startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date().toISOString() })
+      .expect(400);
+    const page = (await t.http.get(`/v1/events/${ev}`).set({ 'x-tenant': tf.slug }).expect(200)).body;
+    expect(page.workshops[0]).toMatchObject({ title: 'کارگاه طیف‌سنجی', remaining: 1, certificate: true, dayId: day });
+    expect(page.addons.map((a: { title: string }) => a.title)).toEqual(['ناهار روز اول', 'اسکان شب اول']);
+    expect(page.companions).toMatchObject({ enabled: true, fee: 500_000, max: 2 });
+  });
+
+  it('the quote adds up the group, the workshop, the meals and every companion', async () => {
+    const s = await student();
+    const q = (
+      await t.http
+        .post(`/v1/events/${ev}/quote`)
+        .set(as(s.token, tf.slug))
+        .send({
+          ticketId: ticket,
+          workshopIds: [workshop],
+          addons: [{ id: lunch, qty: 2 }],
+          companions: [{ fullName: 'مریم رضایی', relation: 'همسر', addons: [{ id: lunch }] }],
+        })
+        .expect(200)
+    ).body;
+    // 2,000,000 + 800,000 + 2×300,000 + 500,000 (companion) + 300,000 (their lunch)
+    expect(q.total).toBe(4_200_000);
+    expect(q.lines).toHaveLength(5);
+    // a bed is not for companions, and more than maxQty of a meal is refused
+    await t.http
+      .post(`/v1/events/${ev}/quote`)
+      .set(as(s.token, tf.slug))
+      .send({ ticketId: ticket, companions: [{ fullName: 'مریم رضایی', addons: [{ id: bed }] }] })
+      .expect(409);
+    await t.http.post(`/v1/events/${ev}/quote`).set(as(s.token, tf.slug)).send({ ticketId: ticket, addons: [{ id: lunch, qty: 9 }] }).expect(400);
+    // three companions, where two are allowed
+    await t.http
+      .post(`/v1/events/${ev}/quote`)
+      .set(as(s.token, tf.slug))
+      .send({ ticketId: ticket, companions: [{ fullName: 'الف ب' }, { fullName: 'ج د' }, { fullName: 'ه و' }] })
+      .expect(409);
+  });
+
+  it('registering keeps the basket, names the companions and invoices the whole of it', async () => {
+    const s = await student();
+    const me = as(s.token, tf.slug);
+    const r = (
+      await t.http
+        .post(`/v1/events/${ev}/registrations`)
+        .set(me)
+        .send({
+          answers: {},
+          basket: { ticketId: ticket, workshopIds: [workshop], addons: [{ id: lunch, qty: 2 }], companions: [{ fullName: 'مریم رضایی', relation: 'همسر', addons: [{ id: lunch }] }] },
+        })
+        .expect(201)
+    ).body;
+    expect(r.status).toBe('awaiting_payment');
+    expect((await t.http.get(`/v1/payments/${r.paymentId}`).set(me).expect(200)).body.amount).toBe(4_200_000);
+    const rows = (await t.http.get(`/v1/admin/events/${ev}/registrations`).set(admin()).expect(200)).body;
+    const mine = rows.find((x: { id: string }) => x.id === r.id);
+    expect(mine.companions[0]).toMatchObject({ fullName: 'مریم رضایی', relation: 'همسر' });
+    expect(mine.companions[0].code).toBeTruthy();
+    expect(mine.items.filter((i: { refType: string }) => i.refType === 'addon')).toHaveLength(2);
+    const csv = await t.http.get(`/v1/admin/events/${ev}/registrations.csv`).set(admin()).expect(200);
+    expect(csv.text).toContain('کارگاه طیف‌سنجی');
+    expect(csv.text).toContain('مریم رضایی');
+  });
+
+  it('the workshop had one seat: the next person is turned away, and it cannot be deleted', async () => {
+    const s = await student();
+    await t.http
+      .post(`/v1/events/${ev}/registrations`)
+      .set(as(s.token, tf.slug))
+      .send({ answers: {}, basket: { ticketId: ticket, workshopIds: [workshop] } })
+      .expect(409);
+    await t.http.delete(`/v1/admin/events/${ev}/workshops/${workshop}`).set(admin()).expect(409);
+    // without the workshop the same person gets in
+    const plain = (await t.http.post(`/v1/events/${ev}/registrations`).set(as(s.token, tf.slug)).send({ answers: {}, basket: { ticketId: ticket } }).expect(201)).body;
+    expect(plain.status).toBe('awaiting_payment');
   });
 });

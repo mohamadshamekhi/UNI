@@ -6,10 +6,13 @@ import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
 import {
+  eventAddons,
+  eventCompanions,
   eventDays,
   eventDiscounts,
   eventRegistrations,
   eventTickets,
+  eventWorkshops,
   events,
   feeSchedules,
   fileObjects,
@@ -19,6 +22,7 @@ import {
   tenants,
   users,
   type EventStatus,
+  type RegistrationItemRef,
   type RegistrationRule,
   type RegistrationStatus,
 } from '../../database/schema.js';
@@ -30,7 +34,20 @@ import { formFieldSchema } from '../workflow/definition.js';
 import { validateForm } from '../workflow/forms.js';
 import { pgArray } from './audience.js';
 import { cleanPage, normalizePage, pageFileIds, pageSchema } from './event-page.js';
-import { daysSchema, discountOff, discountSchema, normalizeCode, onSale, ticketSchema, type DiscountInput, type TicketInput } from './event-tickets.js';
+import {
+  addonSchema,
+  basketSchema,
+  daysSchema,
+  discountOff,
+  discountSchema,
+  normalizeCode,
+  onSale,
+  ticketSchema,
+  workshopSchema,
+  type BasketInput,
+  type DiscountInput,
+  type TicketInput,
+} from './event-tickets.js';
 import { cleanHtml } from './html.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -71,6 +88,10 @@ const ruleSchema = z
 
 export interface EventInput {
   title: string;
+  /** companions (EVT-11) */
+  companionsEnabled?: boolean;
+  companionFee?: number;
+  companionMax?: number;
   descriptionHtml?: string;
   category?: string;
   organizer?: string;
@@ -221,6 +242,9 @@ export class EventsService implements OnModuleInit {
       ...(form ? { form: form.data } : {}),
       ...(input.newsPostId !== undefined ? { newsPostId: input.newsPostId } : {}),
       ...(input.feeAmount !== undefined ? { feeAmount: input.feeAmount } : {}),
+      ...(input.companionsEnabled !== undefined ? { companionsEnabled: input.companionsEnabled } : {}),
+      ...(input.companionFee !== undefined ? { companionFee: Math.max(0, input.companionFee) } : {}),
+      ...(input.companionMax !== undefined ? { companionMax: Math.min(10, Math.max(1, input.companionMax)) } : {}),
       ...(input.paperTrackId !== undefined ? { paperTrackId: input.paperTrackId } : {}),
       ...(input.paperDeadline !== undefined ? { paperDeadline: input.paperDeadline ? new Date(input.paperDeadline) : null } : {}),
       ...(input.paperRule !== undefined ? { paperRule: paperRule?.data ?? null } : {}),
@@ -436,6 +460,12 @@ export class EventsService implements OnModuleInit {
         .orderBy(asc(eventRegistrations.createdAt));
       const tickets = new Map((await tx.select({ id: eventTickets.id, title: eventTickets.title }).from(eventTickets).where(eq(eventTickets.eventId, id))).map((t) => [t.id, t.title] as const));
       const codes = new Map((await tx.select({ id: eventDiscounts.id, code: eventDiscounts.code }).from(eventDiscounts).where(eq(eventDiscounts.eventId, id))).map((d) => [d.id, d.code] as const));
+      // what each person bought, and who they brought (EVT-11)
+      const ids = rows.map(({ r }) => r.id);
+      const items = ids.length ? await tx.select().from(registrationItems).where(inArray(registrationItems.registrationId, ids)) : [];
+      const guests = ids.length ? await tx.select().from(eventCompanions).where(inArray(eventCompanions.registrationId, ids)) : [];
+      const itemsOf = (rid: string) => items.filter((i) => i.registrationId === rid);
+      const guestsOf = (rid: string) => guests.filter((g) => g.registrationId === rid);
       return rows.map(({ r, fullName, mobile, email, homeTenant }) => ({
         id: r.id,
         status: r.status,
@@ -452,6 +482,8 @@ export class EventsService implements OnModuleInit {
         subtotal: r.subtotal,
         discount: r.discount,
         total: r.total,
+        items: itemsOf(r.id).map((i) => ({ refType: i.refType, refId: i.refId, title: i.title, qty: i.qty, amount: i.amount, companionId: i.companionId })),
+        companions: guestsOf(r.id).map((g) => ({ id: g.id, fullName: g.fullName, relation: g.relation, code: g.code, attendedAt: g.attendedAt })),
       }));
     });
   }
@@ -462,7 +494,7 @@ export class EventsService implements OnModuleInit {
     const rows = await this.registrations(id);
     const form = (e.form as { key: string; label: string }[]) ?? [];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['کد', 'نام', 'موبایل', 'ایمیل', 'دانشگاه', 'گروه ثبت‌نام', 'مبلغ', 'تخفیف', 'پرداختنی', 'کد تخفیف', 'وضعیت', 'حضور', 'تاریخ ثبت‌نام', ...form.map((f) => f.label)];
+    const head = ['کد', 'نام', 'موبایل', 'ایمیل', 'دانشگاه', 'گروه ثبت‌نام', 'کارگاه‌ها', 'غذا و اسکان', 'همراهان', 'مبلغ', 'تخفیف', 'پرداختنی', 'کد تخفیف', 'وضعیت', 'حضور', 'تاریخ ثبت‌نام', ...form.map((f) => f.label)];
     const lines = rows.map((r) =>
       [
         r.code,
@@ -471,6 +503,9 @@ export class EventsService implements OnModuleInit {
         r.email,
         r.homeTenant,
         r.ticket,
+        r.items.filter((i) => i.refType === 'workshop').map((i) => i.title).join(' / '),
+        r.items.filter((i) => i.refType === 'addon').map((i) => (i.qty > 1 ? `${i.title} ×${i.qty}` : i.title)).join(' / '),
+        r.companions.map((c) => c.fullName).join(' / '),
         r.subtotal,
         r.discount,
         r.total,
@@ -691,6 +726,8 @@ export class EventsService implements OnModuleInit {
       registration: { open, eligible, full: !!e.capacity && taken >= e.capacity },
       days: await this.db.sys.select().from(eventDays).where(eq(eventDays.eventId, e.id)).orderBy(asc(eventDays.day)),
       tickets: await this.publicTickets(e, ctx.userId ?? null),
+      ...(await this.publicExtras(e.id)),
+      companions: { enabled: e.companionsEnabled, fee: e.companionFee, max: e.companionMax },
       callForPapers: await this.callInfo(e, ctx.userId ?? null),
       mine: mine ? { id: mine.id, status: mine.status, code: mine.code, attended: !!mine.attendedAt, paymentId: mine.paymentRequestId } : null,
       feeAmount: e.feeAmount,
@@ -897,36 +934,254 @@ export class EventsService implements OnModuleInit {
     );
   }
 
+
+  // ── EVT-11: workshops, the day's extras, companions ───────────────────────
+
+  async workshops(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      return (await this.extras(tx, eventId)).workshops;
+    });
+  }
+
+  async saveWorkshop(eventId: string, input: unknown, workshopId?: string) {
+    const parsed = workshopSchema.safeParse(input);
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'workshop' });
+    const w = parsed.data;
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const values = {
+        dayId: w.dayId ?? null,
+        title: w.title,
+        description: w.description?.trim() || null,
+        presenter: w.presenter?.trim() || null,
+        startsAt: w.startsAt ? new Date(w.startsAt) : null,
+        endsAt: w.endsAt ? new Date(w.endsAt) : null,
+        room: w.room?.trim() || null,
+        capacity: w.capacity ?? null,
+        amount: w.amount,
+        certificate: w.certificate,
+        forCompanions: w.forCompanions,
+        active: w.active,
+        sort: w.sort,
+      };
+      const [row] = workshopId
+        ? await tx
+            .update(eventWorkshops)
+            .set({ ...values, updatedAt: new Date() })
+            .where(and(eq(eventWorkshops.id, workshopId), eq(eventWorkshops.eventId, eventId)))
+            .returning()
+        : await tx
+            .insert(eventWorkshops)
+            .values({ tenantId: e.tenantId, eventId, ...values })
+            .returning();
+      if (!row) throw new AppError('NOT_FOUND');
+      await this.audit.record({ action: workshopId ? 'event.workshop.updated' : 'event.workshop.created', targetType: 'event', targetId: eventId, after: { workshopId: row.id, title: row.title, amount: row.amount } });
+      return row;
+    });
+  }
+
+  async removeWorkshop(eventId: string, workshopId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const [{ n }] = (await tx.execute<{ n: number }>(sql`select count(*)::int as n from registration_items where ref_id = ${workshopId}`)).rows as [{ n: number }];
+      if (n) throw new AppError('WORKSHOP_IN_USE');
+      await tx.delete(eventWorkshops).where(and(eq(eventWorkshops.id, workshopId), eq(eventWorkshops.eventId, eventId)));
+      await this.audit.record({ action: 'event.workshop.deleted', targetType: 'event', targetId: eventId, before: { workshopId } });
+      return { ok: true };
+    });
+  }
+
+  async addons(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      return (await this.extras(tx, eventId)).addons;
+    });
+  }
+
+  async saveAddon(eventId: string, input: unknown, addonId?: string) {
+    const parsed = addonSchema.safeParse(input);
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'addon' });
+    const a = parsed.data;
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const values = {
+        dayId: a.dayId ?? null,
+        kind: a.kind,
+        title: a.title,
+        note: a.note?.trim() || null,
+        amount: a.amount,
+        capacity: a.capacity ?? null,
+        maxQty: a.maxQty,
+        forCompanions: a.forCompanions,
+        active: a.active,
+        sort: a.sort,
+      };
+      const [row] = addonId
+        ? await tx
+            .update(eventAddons)
+            .set({ ...values, updatedAt: new Date() })
+            .where(and(eq(eventAddons.id, addonId), eq(eventAddons.eventId, eventId)))
+            .returning()
+        : await tx
+            .insert(eventAddons)
+            .values({ tenantId: e.tenantId, eventId, ...values })
+            .returning();
+      if (!row) throw new AppError('NOT_FOUND');
+      await this.audit.record({ action: addonId ? 'event.addon.updated' : 'event.addon.created', targetType: 'event', targetId: eventId, after: { addonId: row.id, kind: row.kind, title: row.title, amount: row.amount } });
+      return row;
+    });
+  }
+
+  async removeAddon(eventId: string, addonId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const [{ n }] = (await tx.execute<{ n: number }>(sql`select count(*)::int as n from registration_items where ref_id = ${addonId}`)).rows as [{ n: number }];
+      if (n) throw new AppError('ADDON_IN_USE');
+      await tx.delete(eventAddons).where(and(eq(eventAddons.id, addonId), eq(eventAddons.eventId, eventId)));
+      await this.audit.record({ action: 'event.addon.deleted', targetType: 'event', targetId: eventId, before: { addonId } });
+      return { ok: true };
+    });
+  }
+
+  /** The extras a visitor may add, with the seats left on each. */
+  private async publicExtras(eventId: string) {
+    const { workshops, addons } = await this.extras(this.db.sys, eventId);
+    return {
+      workshops: workshops
+        .filter((w) => w.active)
+        .map((w) => ({
+          id: w.id,
+          dayId: w.dayId,
+          title: w.title,
+          description: w.description,
+          presenter: w.presenter,
+          startsAt: w.startsAt,
+          endsAt: w.endsAt,
+          room: w.room,
+          amount: w.amount,
+          capacity: w.capacity,
+          remaining: w.remaining,
+          certificate: w.certificate,
+          forCompanions: w.forCompanions,
+        })),
+      addons: addons
+        .filter((a) => a.active)
+        .map((a) => ({ id: a.id, dayId: a.dayId, kind: a.kind, title: a.title, note: a.note, amount: a.amount, capacity: a.capacity, remaining: a.remaining, maxQty: a.maxQty, forCompanions: a.forCompanions })),
+    };
+  }
+
+  /** How many of each workshop / extra are already taken, counting only seats that still hold. */
+  private async takenByRef(tx: Executor, eventId: string) {
+    const rows = (
+      await tx.execute<{ ref_id: string; n: number }>(sql`
+        select i.ref_id, sum(i.qty)::int as n from registration_items i
+        join event_registrations r on r.id = i.registration_id
+        where r.event_id = ${eventId} and r.status in ('registered', 'pending', 'approved', 'awaiting_payment') and i.ref_type <> 'ticket'
+        group by i.ref_id`)
+    ).rows;
+    return new Map(rows.map((r) => [r.ref_id, r.n] as const));
+  }
+
+  /** The workshops and the day's extras as a visitor sees them: price, seats left, which day. */
+  private async extras(tx: Executor, eventId: string) {
+    const [workshops, addons, taken] = await Promise.all([
+      tx.select().from(eventWorkshops).where(eq(eventWorkshops.eventId, eventId)).orderBy(asc(eventWorkshops.sort), asc(eventWorkshops.startsAt)),
+      tx.select().from(eventAddons).where(eq(eventAddons.eventId, eventId)).orderBy(asc(eventAddons.sort), asc(eventAddons.createdAt)),
+      this.takenByRef(tx, eventId),
+    ]);
+    const left = (r: { id: string; capacity: number | null }) => (r.capacity === null ? null : Math.max(0, r.capacity - (taken.get(r.id) ?? 0)));
+    return {
+      taken,
+      workshops: workshops.map((w) => ({ ...w, taken: taken.get(w.id) ?? 0, remaining: left(w) })),
+      addons: addons.map((a) => ({ ...a, taken: taken.get(a.id) ?? 0, remaining: left(a) })),
+    };
+  }
+
+  /** One line of a basket; `who` is the index of the companion it belongs to, or null for the payer. */
+  private line(refType: RegistrationItemRef, refId: string, title: string, unitAmount: number, qty: number, who: number | null) {
+    return { refType, refId, title, qty, unitAmount, amount: unitAmount * qty, who };
+  }
+
   /**
-   * What this person would pay: the group's price less a discount code. Used both by the portal,
-   * to show the total before registering, and by register() itself, so the two never disagree.
+   * What this person would pay: the group's price, the workshops and the day's extras they chose,
+   * a fee for every companion they bring, then the discount code. Used both by the portal, to show
+   * the total before registering, and by register() itself, so the two never disagree.
    */
-  private async priceBasket(tx: Executor, e: EventRow, userId: string, membershipId: string | null, ticketId: string | null, code: string | null) {
+  private async priceBasket(tx: Executor, e: EventRow, userId: string, membershipId: string | null, input: BasketInput) {
     const rows = await this.ticketRows(tx, e.id);
-    const onlyLegacy = !rows.length;
-    // an event made before groups existed keeps its single fee
-    if (onlyLegacy) {
-      const amount = e.feeAmount ?? 0;
-      return { ticket: null, subtotal: amount, discount: 0, total: amount, discountRow: null, lines: [] as { title: string; amount: number }[] };
+    const lines: ReturnType<typeof this.line>[] = [];
+
+    if (!rows.length) {
+      // an event made before groups existed keeps its single fee
+      if (e.feeAmount) lines.push(this.line('ticket', e.id, `ثبت‌نام «${e.title}»`, e.feeAmount, 1, null));
+    } else {
+      const t = rows.find((r) => r.id === input.ticketId);
+      if (!t) throw new AppError('TICKET_REQUIRED');
+      if (!onSale(t)) throw new AppError('TICKET_UNAVAILABLE');
+      if (t.capacity !== null && t.sold >= t.capacity) throw new AppError('TICKET_FULL');
+      const hasRule = Object.values(t.eligibility ?? {}).some((v) => (Array.isArray(v) ? v.length : !!v));
+      if (hasRule && !(await this.eligible({ ...e, registrationRule: t.eligibility }, userId)).ok) throw new AppError('TICKET_NOT_ELIGIBLE');
+      lines.push(this.line('ticket', t.id, t.title, t.amount, 1, null));
     }
-    const t = rows.find((r) => r.id === ticketId);
-    if (!t) throw new AppError('TICKET_REQUIRED');
-    if (!onSale(t)) throw new AppError('TICKET_UNAVAILABLE');
-    if (t.capacity !== null && t.sold >= t.capacity) throw new AppError('TICKET_FULL');
-    const hasRule = Object.values(t.eligibility ?? {}).some((v) => (Array.isArray(v) ? v.length : !!v));
-    if (hasRule && !(await this.eligible({ ...e, registrationRule: t.eligibility }, userId)).ok) throw new AppError('TICKET_NOT_ELIGIBLE');
-    const subtotal = t.amount;
+
+    const { workshops, addons } = await this.extras(tx, e.id);
+    // seats are counted across the whole basket: two companions on one workshop take two places
+    const wanted = new Map<string, number>();
+    const takeWorkshop = (id: string, who: number | null) => {
+      const w = workshops.find((x) => x.id === id);
+      if (!w || !w.active) throw new AppError('WORKSHOP_UNAVAILABLE');
+      if (who !== null && !w.forCompanions) throw new AppError('WORKSHOP_NOT_FOR_COMPANIONS');
+      const n = (wanted.get(id) ?? 0) + 1;
+      wanted.set(id, n);
+      if (w.remaining !== null && n > w.remaining) throw new AppError('WORKSHOP_FULL', { title: w.title });
+      lines.push(this.line('workshop', w.id, w.title, w.amount, 1, who));
+    };
+    const takeAddon = ({ id, qty }: { id: string; qty: number }, who: number | null) => {
+      const a = addons.find((x) => x.id === id);
+      if (!a || !a.active) throw new AppError('ADDON_UNAVAILABLE');
+      if (who !== null && !a.forCompanions) throw new AppError('ADDON_NOT_FOR_COMPANIONS');
+      if (qty > a.maxQty) throw new AppError('VALIDATION_FAILED', { field: 'addons' });
+      const n = (wanted.get(id) ?? 0) + qty;
+      wanted.set(id, n);
+      if (a.remaining !== null && n > a.remaining) throw new AppError('ADDON_FULL', { title: a.title });
+      lines.push(this.line('addon', a.id, a.title, a.amount, qty, who));
+    };
+
+    for (const id of new Set(input.workshopIds)) takeWorkshop(id, null);
+    for (const a of input.addons) takeAddon(a, null);
+
+    if (input.companions.length) {
+      if (!e.companionsEnabled) throw new AppError('COMPANIONS_NOT_ALLOWED');
+      if (input.companions.length > e.companionMax) throw new AppError('COMPANIONS_TOO_MANY', { max: e.companionMax });
+      input.companions.forEach((c, i) => {
+        if (e.companionFee) lines.push(this.line('ticket', e.id, `همراه: ${c.fullName}`, e.companionFee, 1, i));
+        for (const id of new Set(c.workshopIds)) takeWorkshop(id, i);
+        for (const a of c.addons) takeAddon(a, i);
+      });
+    }
+
+    const subtotal = lines.reduce((n, l) => n + l.amount, 0);
     let discount = 0;
     let discountRow: typeof eventDiscounts.$inferSelect | null = null;
-    if (code?.trim()) {
-      const wanted = normalizeCode(code);
+    const code = input.discountCode?.trim();
+    if (code) {
+      const wantedCode = normalizeCode(code);
       const [d] = await tx
         .select()
         .from(eventDiscounts)
-        .where(and(eq(eventDiscounts.eventId, e.id), eq(eventDiscounts.code, wanted)))
+        .where(and(eq(eventDiscounts.eventId, e.id), eq(eventDiscounts.code, wantedCode)))
         .limit(1);
       const now = new Date();
-      const live = d && d.active && (!d.validFrom || d.validFrom <= now) && (!d.validTo || d.validTo > now) && (!d.ticketIds.length || d.ticketIds.includes(t.id));
+      const ticketLine = lines.find((l) => l.refType === 'ticket' && l.who === null);
+      const live =
+        d && d.active && (!d.validFrom || d.validFrom <= now) && (!d.validTo || d.validTo > now) && (!d.ticketIds.length || (!!ticketLine && d.ticketIds.includes(ticketLine.refId)));
       if (!live) throw new AppError('DISCOUNT_INVALID');
       if (d!.maxUses !== null && d!.usedCount >= d!.maxUses) throw new AppError('DISCOUNT_EXHAUSTED');
       const [{ n }] = (
@@ -938,29 +1193,33 @@ export class EventsService implements OnModuleInit {
       discount = discountOff(d!, subtotal);
       discountRow = d!;
     }
-    return {
-      ticket: t,
-      subtotal,
-      discount,
-      total: Math.max(0, subtotal - discount),
-      discountRow,
-      lines: [{ title: t.title, amount: t.amount }],
-      membershipId,
-    };
+    const ticketId = rows.length ? (input.ticketId ?? null) : null;
+    return { ticketId, lines, subtotal, discount, total: Math.max(0, subtotal - discount), discountRow, membershipId };
   }
 
   /** Price preview for the portal: the same arithmetic, without writing anything. */
-  async quote(eventId: string, ticketId: string | null, code: string | null) {
+  async quote(eventId: string, input: unknown) {
+    const parsed = basketSchema.safeParse(input ?? {});
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'basket' });
     const me = this.me();
     const e = await this.visibleEvent(eventId);
     const { ok, membershipId } = await this.eligible(e, me.userId);
     if (!ok) throw new AppError('EVENT_NOT_ELIGIBLE');
-    const q = await this.priceBasket(this.db.sys, e, me.userId, membershipId, ticketId, code);
-    return { subtotal: q.subtotal, discount: q.discount, total: q.total, code: q.discountRow?.code ?? null, lines: q.lines };
+    const q = await this.priceBasket(this.db.sys, e, me.userId, membershipId, parsed.data);
+    return {
+      subtotal: q.subtotal,
+      discount: q.discount,
+      total: q.total,
+      code: q.discountRow?.code ?? null,
+      lines: q.lines.map((l) => ({ title: l.title, qty: l.qty, amount: l.amount, who: l.who })),
+    };
   }
 
   /** EVT-05/07: register once (idempotent); capacity, waitlist and approval decide the status. */
-  async register(eventId: string, answers: unknown, ticketId: string | null = null, discountCode: string | null = null) {
+  async register(eventId: string, answers: unknown, basket: unknown = {}) {
+    const parsed = basketSchema.safeParse(basket ?? {});
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'basket' });
+    const input = parsed.data;
     const me = this.me();
     const e = await this.visibleEvent(eventId);
     if (e.status !== 'registration_open' || (e.registrationDeadline && e.registrationDeadline < new Date())) throw new AppError('EVENT_REGISTRATION_CLOSED');
@@ -980,9 +1239,9 @@ export class EventsService implements OnModuleInit {
       const [{ taken }] = (await tx.execute<{ taken: number }>(sql`select count(*)::int as taken from event_registrations where event_id = ${e.id} and status in ('registered', 'pending', 'approved', 'awaiting_payment')`)).rows as [{ taken: number }];
       const full = !!e.capacity && taken >= e.capacity;
       if (full && !e.waitlist) throw new AppError('EVENT_FULL');
-      // the price is settled inside the same lock, so a group's last seat cannot be sold twice
-      const basket = await this.priceBasket(tx, e, me.userId, membershipId, ticketId, discountCode);
-      const status: RegistrationStatus = full ? 'waitlisted' : basket.total > 0 ? 'awaiting_payment' : e.requiresApproval ? 'pending' : 'registered';
+      // the price is settled inside the same lock, so a last seat cannot be sold twice
+      const priced = await this.priceBasket(tx, e, me.userId, membershipId, input);
+      const status: RegistrationStatus = full ? 'waitlisted' : priced.total > 0 ? 'awaiting_payment' : e.requiresApproval ? 'pending' : 'registered';
       const [r] = await tx
         .insert(eventRegistrations)
         .values({
@@ -994,25 +1253,48 @@ export class EventsService implements OnModuleInit {
           status,
           answers: { ...values.public, ...values.internal },
           code: code(),
-          ticketId: basket.ticket?.id ?? null,
-          discountId: basket.discountRow?.id ?? null,
-          subtotal: basket.subtotal,
-          discount: basket.discount,
-          total: basket.total,
+          ticketId: priced.ticketId,
+          discountId: priced.discountRow?.id ?? null,
+          subtotal: priced.subtotal,
+          discount: priced.discount,
+          total: priced.total,
         })
         .returning();
-      if (basket.ticket)
-        await tx.insert(registrationItems).values({
-          tenantId: e.tenantId,
-          registrationId: r!.id,
-          refType: 'ticket',
-          refId: basket.ticket.id,
-          title: basket.ticket.title,
-          unitAmount: basket.ticket.amount,
-          amount: basket.ticket.amount,
-        });
-      if (basket.discountRow) await tx.update(eventDiscounts).set({ usedCount: sql`${eventDiscounts.usedCount} + 1` }).where(eq(eventDiscounts.id, basket.discountRow.id));
-      const paymentId = status === 'awaiting_payment' ? await this.requestPayment(tx, e, r!.id, me.userId, membershipId, { ticketId: basket.ticket?.id ?? null, total: basket.total }) : null;
+      // the companions first: their lines point at them
+      const companionIds = input.companions.length
+        ? (
+            await tx
+              .insert(eventCompanions)
+              .values(
+                input.companions.map((c) => ({
+                  tenantId: e.tenantId,
+                  registrationId: r!.id,
+                  fullName: c.fullName,
+                  nationalId: c.nationalId ?? null,
+                  relation: c.relation ?? null,
+                  mobile: c.mobile ?? null,
+                  code: code(),
+                })),
+              )
+              .returning({ id: eventCompanions.id })
+          ).map((x) => x.id)
+        : [];
+      if (priced.lines.length)
+        await tx.insert(registrationItems).values(
+          priced.lines.map((l) => ({
+            tenantId: e.tenantId,
+            registrationId: r!.id,
+            companionId: l.who === null ? null : (companionIds[l.who] ?? null),
+            refType: l.refType,
+            refId: l.refId,
+            title: l.title,
+            qty: l.qty,
+            unitAmount: l.unitAmount,
+            amount: l.amount,
+          })),
+        );
+      if (priced.discountRow) await tx.update(eventDiscounts).set({ usedCount: sql`${eventDiscounts.usedCount} + 1` }).where(eq(eventDiscounts.id, priced.discountRow.id));
+      const paymentId = status === 'awaiting_payment' ? await this.requestPayment(tx, e, r!.id, me.userId, membershipId, { ticketId: priced.ticketId, total: priced.total }) : null;
       if (status !== 'awaiting_payment') await this.outbox.emit('event.registered', { eventId: e.id, registrationId: r!.id, status }, `event.registered:${r!.id}`, e.tenantId, tx);
       return { id: r!.id, status: r!.status, code: r!.code, duplicate: false, paymentId };
     });

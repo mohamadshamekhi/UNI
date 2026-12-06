@@ -743,6 +743,10 @@ export interface EventDetail extends Omit<EventCard, "online" | "callForPapers">
   days: EventDay[];
   /** registration groups with their own price; empty = the event's single fee */
   tickets: EventTicket[];
+  /** EVT-11: what else can be bought alongside the seat */
+  workshops: EventWorkshop[];
+  addons: EventAddon[];
+  companions: { enabled: boolean; fee: number; max: number };
   mine: { id: string; status: RegistrationStatus; code: string; attended: boolean; paymentId: string | null } | null;
   feeAmount: number | null;
 }
@@ -799,13 +803,82 @@ export interface EventDiscount {
   createdAt: string;
 }
 
-/** What the portal shows before the person commits: price, discount, total. */
+export type AddonKind = 'meal' | 'accommodation' | 'transfer' | 'tour' | 'other';
+
+/** A workshop of the conference: its own presenter, room, clock and certificate (EVT-11). */
+export interface EventWorkshop {
+  id: string;
+  dayId: string | null;
+  title: string;
+  description: string | null;
+  presenter: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  room: string | null;
+  amount: number;
+  capacity: number | null;
+  remaining: number | null;
+  certificate: boolean;
+  forCompanions: boolean;
+}
+
+/** A meal, a bed or another extra of one day. */
+export interface EventAddon {
+  id: string;
+  dayId: string | null;
+  kind: AddonKind;
+  title: string;
+  note: string | null;
+  amount: number;
+  capacity: number | null;
+  remaining: number | null;
+  maxQty: number;
+  forCompanions: boolean;
+}
+
+export interface EventWorkshopAdmin extends Omit<EventWorkshop, 'remaining'> {
+  eventId: string;
+  active: boolean;
+  sort: number;
+  taken: number;
+  remaining: number | null;
+}
+
+export interface EventAddonAdmin extends Omit<EventAddon, 'remaining'> {
+  eventId: string;
+  active: boolean;
+  sort: number;
+  taken: number;
+  remaining: number | null;
+}
+
+/** One person brought along, as the visitor fills them in. */
+export interface CompanionInput {
+  fullName: string;
+  nationalId?: string;
+  relation?: string;
+  mobile?: string;
+  workshopIds: string[];
+  addons: { id: string; qty: number }[];
+}
+
+/** Everything the visitor picked, sent to «quote» and then to «registrations». */
+export interface EventBasket {
+  ticketId: string | null;
+  discountCode?: string;
+  workshopIds: string[];
+  addons: { id: string; qty: number }[];
+  companions: CompanionInput[];
+}
+
+/** What the portal shows before the person commits: every line, the discount and the total. */
 export interface EventQuote {
   subtotal: number;
   discount: number;
   total: number;
   code: string | null;
-  lines: { title: string; amount: number }[];
+  /** `who` is the index of the companion the line belongs to, or null for the payer */
+  lines: { title: string; qty: number; amount: number; who: number | null }[];
 }
 
 // ── payments & reports (phase 6) ──────────────────────────────────────────

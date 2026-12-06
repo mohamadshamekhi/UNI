@@ -93,3 +93,76 @@ export function discountOff(d: { kind: DiscountKind; value: number }, subtotal: 
 /** Is this group on sale right now? (its own window, inside the event's own deadline) */
 export const onSale = (t: { active: boolean; salesFrom: Date | null; salesTo: Date | null }, now = new Date()) =>
   t.active && (!t.salesFrom || t.salesFrom <= now) && (!t.salesTo || t.salesTo > now);
+
+// ── EVT-11: workshops, the day's extras, and companions ────────────────────
+
+export const workshopSchema = z
+  .object({
+    dayId: z.string().uuid().nullish(),
+    title: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(1000).optional(),
+    presenter: z.string().trim().max(160).optional(),
+    startsAt: z.string().datetime({ offset: true }).nullish(),
+    endsAt: z.string().datetime({ offset: true }).nullish(),
+    room: z.string().trim().max(80).optional(),
+    capacity: z.number().int().min(1).max(100_000).nullish(),
+    amount: money.default(0),
+    certificate: z.boolean().default(false),
+    forCompanions: z.boolean().default(false),
+    active: z.boolean().default(true),
+    sort: z.number().int().min(0).max(999).default(0),
+  })
+  .strict()
+  .refine((w) => !w.startsAt || !w.endsAt || w.endsAt > w.startsAt, { message: 'ends before it starts', path: ['endsAt'] });
+
+export const addonSchema = z
+  .object({
+    dayId: z.string().uuid().nullish(),
+    kind: z.enum(['meal', 'accommodation', 'transfer', 'tour', 'other']),
+    title: z.string().trim().min(1).max(160),
+    note: z.string().trim().max(300).optional(),
+    amount: money.default(0),
+    capacity: z.number().int().min(1).max(100_000).nullish(),
+    maxQty: z.number().int().min(1).max(20).default(1),
+    forCompanions: z.boolean().default(true),
+    active: z.boolean().default(true),
+    sort: z.number().int().min(0).max(999).default(0),
+  })
+  .strict();
+
+const pick = z.object({ id: z.string().uuid(), qty: z.number().int().min(1).max(20).default(1) }).strict();
+
+/** What the visitor put in their basket: the group, the extras, and who they bring. */
+export const basketSchema = z
+  .object({
+    ticketId: z.string().uuid().nullish(),
+    discountCode: z.string().trim().max(32).nullish(),
+    workshopIds: z.array(z.string().uuid()).max(20).default([]),
+    addons: z.array(pick).max(30).default([]),
+    companions: z
+      .array(
+        z
+          .object({
+            fullName: z.string().trim().min(2).max(120),
+            nationalId: z
+              .string()
+              .trim()
+              .regex(/^\d{10}$/, 'a national id is ten digits')
+              .optional(),
+            relation: z.string().trim().max(60).optional(),
+            mobile: z
+              .string()
+              .trim()
+              .regex(/^09\d{9}$/, 'a mobile number is 09xxxxxxxxx')
+              .optional(),
+            workshopIds: z.array(z.string().uuid()).max(20).default([]),
+            addons: z.array(pick).max(30).default([]),
+          })
+          .strict(),
+      )
+      .max(10)
+      .default([]),
+  })
+  .strict();
+
+export type BasketInput = z.infer<typeof basketSchema>;
