@@ -23,6 +23,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { PageQuery, ReasonBody } from '../../common/http/dto.js';
 import type { Audience, EventStatus, NewsStatus, PaperFlow, RegistrationRule } from '../../database/schema.js';
 import { FilesService } from '../files/files.service.js';
+import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
 import { NewsService, type ChannelRole } from './news.service.js';
 
@@ -203,6 +204,15 @@ class AttendanceBody {
   @IsBoolean() attended: boolean;
 }
 
+class CertificateIssueBody {
+  @IsIn(['participation', 'workshop', 'paper', 'review']) kind: string;
+  @IsOptional() @IsUUID() refId?: string;
+  @IsOptional() @IsBoolean() attendedOnly?: boolean;
+  @IsOptional() @IsBoolean() companions?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(2000) registrationIds?: string[];
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+}
+
 /** A badge scanned at the gate, at a workshop door or at the lunch table (EVT-12). */
 class ScanBody {
   @IsString() @MaxLength(32) code: string;
@@ -253,6 +263,7 @@ export class NewsPublicFilesController {
   constructor(
     private readonly news: NewsService,
     private readonly events: EventsService,
+    private readonly certificates: CertificatesService,
     private readonly files: FilesService,
   ) {}
 
@@ -266,6 +277,13 @@ export class NewsPublicFilesController {
   async pageFile(@Param('tenant') tenant: string, @Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Query('download') download: string | undefined, @Res() res: Response) {
     const f = await this.events.pageFile(tenant, id, fileId);
     await sendFile(res, this.files, f, 'public, max-age=300', download === '1');
+  }
+
+  /** The artwork of a certificate template, so a certificate can be laid over it. */
+  @Get('certificate-templates/:templateId/background')
+  async certificateBackground(@Param('tenant') tenant: string, @Param('templateId', ParseUUIDPipe) templateId: string, @Res() res: Response) {
+    const f = await this.certificates.background(tenant, templateId);
+    await sendFile(res, this.files, f, 'public, max-age=300');
   }
 
   @Get('events/:id/cover')
@@ -404,7 +422,10 @@ export class NewsAdminController {
 @TenantScoped({ membership: 'any' })
 @Controller('v1')
 export class EventsController {
-  constructor(private readonly events: EventsService) {}
+  constructor(
+    private readonly events: EventsService,
+    private readonly certificates: CertificatesService,
+  ) {}
 
   @Get('events')
   list(@Query() q: EventsQuery) {
@@ -434,6 +455,24 @@ export class EventsController {
     return this.events.badge(id);
   }
 
+  /** EVT-13: my certificates, and one of them laid out for printing. */
+  @Get('me/certificates')
+  myCertificates() {
+    return this.certificates.mine();
+  }
+
+  @Get('me/certificates/:code')
+  myCertificate(@Param('code') code: string) {
+    return this.certificates.render(code);
+  }
+
+  /** Public: is this tracking code a real certificate? */
+  @Public()
+  @Get('certificates/verify/:code')
+  verifyCertificate(@Param('code') code: string) {
+    return this.certificates.verify(code);
+  }
+
   @Get('me/event-registrations')
   mine() {
     return this.events.mine();
@@ -452,7 +491,10 @@ export class EventsController {
 @TenantScoped()
 @Controller('v1/admin')
 export class EventsAdminController {
-  constructor(private readonly events: EventsService) {}
+  constructor(
+    private readonly events: EventsService,
+    private readonly certificates: CertificatesService,
+  ) {}
 
   @Get('events')
   list() {
@@ -642,6 +684,50 @@ export class EventsAdminController {
   @Get('events/:id/badges')
   badges(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badges(id);
+  }
+
+  // ── EVT-13: certificate templates and issuing ────────────────────────────
+
+  @Get('events/:id/certificate-templates')
+  certificateTemplates(@Param('id', ParseUUIDPipe) id: string) {
+    return this.certificates.templates(id);
+  }
+
+  @Post('events/:id/certificate-templates')
+  createCertificateTemplate(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.certificates.saveTemplate(id, body);
+  }
+
+  @Patch('events/:id/certificate-templates/:templateId')
+  updateCertificateTemplate(@Param('id', ParseUUIDPipe) id: string, @Param('templateId', ParseUUIDPipe) templateId: string, @Body() body: Record<string, unknown>) {
+    return this.certificates.saveTemplate(id, body, templateId);
+  }
+
+  @Delete('events/:id/certificate-templates/:templateId')
+  deleteCertificateTemplate(@Param('id', ParseUUIDPipe) id: string, @Param('templateId', ParseUUIDPipe) templateId: string) {
+    return this.certificates.removeTemplate(id, templateId);
+  }
+
+  @Post('events/:id/certificates/preview')
+  @HttpCode(200)
+  previewCertificates(@Param('id', ParseUUIDPipe) id: string, @Body() body: CertificateIssueBody) {
+    return this.certificates.preview(id, body);
+  }
+
+  @Post('events/:id/certificates/issue')
+  @HttpCode(200)
+  issueCertificates(@Param('id', ParseUUIDPipe) id: string, @Body() body: CertificateIssueBody) {
+    return this.certificates.issue(id, body);
+  }
+
+  @Get('events/:id/certificates')
+  certificates_(@Param('id', ParseUUIDPipe) id: string, @Query('kind') kind?: string) {
+    return this.certificates.list(id, kind);
+  }
+
+  @Delete('certificates/:id')
+  revokeCertificate(@Param('id', ParseUUIDPipe) id: string, @Query('reason') reason?: string) {
+    return this.certificates.revoke(id, reason);
   }
 
   @Post('event-registrations/:id/attendance')

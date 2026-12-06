@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarCheck, ChevronDown, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Wallet, type LucideIcon } from "lucide-react";
+import { Award, Bell, CalendarCheck, ChevronDown, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -12,6 +12,7 @@ export const PANEL_LINKS: { path: string; label: string; icon: LucideIcon }[] = 
   { path: "thesis", label: "پرونده تحصیلی", icon: GraduationCap },
   { path: "papers", label: "مقالات من", icon: FileText },
   { path: "events/mine", label: "ثبت‌نام رویدادها", icon: CalendarCheck },
+  { path: "certificates", label: "گواهی‌های من", icon: Award },
   { path: "payments", label: "پرداخت‌ها", icon: Wallet },
   { path: "notifications", label: "اعلان‌ها", icon: Bell },
 ];

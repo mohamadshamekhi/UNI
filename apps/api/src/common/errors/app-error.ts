@@ -84,6 +84,8 @@ export const ErrorCodes = {
   BADGE_NOT_FOUND: [HttpStatus.NOT_FOUND, 'کارتی با این کد در این رویداد پیدا نشد.'],
   BADGE_NOT_ACTIVE: [HttpStatus.CONFLICT, 'ثبت‌نام این کارت فعال نیست (لغو شده، در انتظار پرداخت یا رد شده).'],
   CHECKIN_NOT_ENTITLED: [HttpStatus.CONFLICT, 'این مورد در ثبت‌نام این شخص نیست.'],
+  CERTIFICATE_TEMPLATE_MISSING: [HttpStatus.CONFLICT, 'برای این نوع گواهی هنوز قالبی تعریف نشده است.'],
+  CERTIFICATE_TEMPLATE_IN_USE: [HttpStatus.CONFLICT, 'با این قالب گواهی صادر شده است؛ به‌جای حذف، آن را غیرفعال کنید.'],
   CHECKIN_ALREADY_DONE: [HttpStatus.CONFLICT, 'این مورد قبلاً برای این شخص ثبت شده است.'],
   MAX_ROUNDS_REACHED: [HttpStatus.CONFLICT, 'سقف دورهای داوری این مقاله پر شده است؛ تصمیم نهایی را ثبت کنید.'],
   GUEST_LINK_INVALID: [HttpStatus.FORBIDDEN, 'لینک داوری نامعتبر، منقضی یا قبلاً استفاده شده است.'],

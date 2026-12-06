@@ -1064,6 +1064,61 @@ export const eventCompanions = pgTable('event_companions', {
   createdAt: createdAt(),
 });
 
+export type CertificateKind = 'participation' | 'workshop' | 'paper' | 'review';
+
+/** Where one value is printed on the artwork: x/y in percent of the page. */
+export interface CertificateField {
+  key: string;
+  x: number;
+  y: number;
+  size: number;
+  weight?: 'normal' | 'bold';
+  color?: string;
+  align?: 'start' | 'center' | 'end';
+  maxWidth?: number | null;
+}
+
+/** The design of one kind of certificate: the artwork and where each value goes (EVT-13). */
+export const certificateTemplates = pgTable('certificate_templates', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  /** null = the university's own template, used by events that have none */
+  eventId: uuid('event_id'),
+  kind: text('kind').$type<CertificateKind>().notNull(),
+  title: text('title').notNull(),
+  backgroundFileId: uuid('background_file_id'),
+  orientation: text('orientation').$type<'landscape' | 'portrait'>().notNull().default('landscape'),
+  fields: jsonb('fields').$type<CertificateField[]>().notNull().default([]),
+  body: text('body'),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** One issued certificate, with the tracking code anybody can check (EVT-13). */
+export const certificates = pgTable('certificates', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id'),
+  kind: text('kind').$type<CertificateKind>().notNull(),
+  templateId: uuid('template_id'),
+  registrationId: uuid('registration_id'),
+  companionId: uuid('companion_id'),
+  userId: uuid('user_id'),
+  /** the workshop, the paper or the review it is for */
+  refId: uuid('ref_id'),
+  fullName: text('full_name').notNull(),
+  title: text('title').notNull(),
+  note: text('note'),
+  code: text('code').notNull(),
+  data: jsonb('data').$type<Record<string, string>>().notNull().default({}),
+  issuedAt: ts('issued_at').notNull().defaultNow(),
+  issuedBy: uuid('issued_by'),
+  revokedAt: ts('revoked_at'),
+  revokedReason: text('revoked_reason'),
+});
+
 export type CheckinKind = 'entry' | 'workshop' | 'addon';
 
 /** One scan of a badge at the gate, at a workshop door or at the lunch table (EVT-12). */

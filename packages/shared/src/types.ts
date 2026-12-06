@@ -932,6 +932,80 @@ export interface CheckinRow {
   code: string;
 }
 
+// ── certificates (EVT-13) ─────────────────────────────────────────────────
+
+export type CertificateKind = "participation" | "workshop" | "paper" | "review";
+
+/** The places a value is printed on the artwork; x/y are percentages of the page. */
+export interface CertificateField {
+  key: "fullName" | "title" | "code" | "eventTitle" | "date" | "organizer" | "note" | "role";
+  x: number;
+  y: number;
+  size: number;
+  weight?: "normal" | "bold";
+  color?: string;
+  align?: "start" | "center" | "end";
+  maxWidth?: number | null;
+}
+
+export interface CertificateTemplate {
+  id: string;
+  eventId: string | null;
+  kind: CertificateKind;
+  title: string;
+  backgroundFileId: string | null;
+  orientation: "landscape" | "portrait";
+  fields: CertificateField[];
+  body: string | null;
+  active: boolean;
+  shared?: boolean;
+}
+
+export interface CertificateRow {
+  id: string;
+  kind: CertificateKind;
+  fullName: string;
+  title: string;
+  code: string;
+  issuedAt: string;
+  revokedAt: string | null;
+  role: string | null;
+}
+
+export interface MyCertificate extends Omit<CertificateRow, "role"> {
+  kindLabel: string;
+  eventId: string | null;
+  eventTitle: string | null;
+}
+
+/** One certificate laid out: the design, and the values that go in its places. */
+export interface CertificateSheet {
+  id: string;
+  kind: CertificateKind;
+  kindLabel: string;
+  code: string;
+  revokedAt: string | null;
+  template: { id: string; title: string; orientation: "landscape" | "portrait"; fields: CertificateField[]; body: string | null; hasBackground: boolean; tenantSlug: string | null } | null;
+  values: Record<CertificateField["key"], string>;
+}
+
+export type CertificateVerification =
+  | { found: false }
+  | {
+      found: true;
+      valid: boolean;
+      code: string;
+      kind: CertificateKind;
+      kindLabel: string;
+      fullName: string;
+      title: string;
+      role: string | null;
+      issuedAt: string;
+      revokedAt: string | null;
+      event: { title: string; startsAt: string; endsAt: string; organizer: string | null } | null;
+      university: string | null;
+    };
+
 // ── payments & reports (phase 6) ──────────────────────────────────────────
 
 export type PaymentStatus = "created" | "pending" | "succeeded" | "failed" | "cancelled" | "review" | "refunded";
