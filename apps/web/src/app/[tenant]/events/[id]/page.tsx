@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText, QrCode } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, FileText, MessagesSquare, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -149,6 +149,12 @@ export default function EventPage() {
                       پرداخت هزینه ثبت‌نام
                     </Link>
                   </>
+                )}
+                {e.forum?.enabled && (
+                  <Link href={`/${slug}/events/${e.id}/forum`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold hover:bg-muted">
+                    <MessagesSquare aria-hidden className="size-4" />
+                    تالار گفتگو
+                  </Link>
                 )}
                 {["registered", "approved", "pending"].includes(e.mine.status) && (
                   <Link href={`/${slug}/events/${e.id}/badge`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold hover:bg-muted">

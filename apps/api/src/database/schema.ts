@@ -922,6 +922,9 @@ export const events = pgTable('events', {
   companionsEnabled: boolean('companions_enabled').notNull().default(false),
   companionFee: bigint('companion_fee', { mode: 'number' }).notNull().default(0),
   companionMax: integer('companion_max').notNull().default(2),
+  /** the discussion forum of this conference (EVT-14) */
+  forumEnabled: boolean('forum_enabled').notNull().default(false),
+  forumWriters: text('forum_writers').$type<'registered' | 'members'>().notNull().default('registered'),
   newsPostId: uuid('news_post_id'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),
@@ -1061,6 +1064,67 @@ export const eventCompanions = pgTable('event_companions', {
   mobile: text('mobile'),
   code: text('code').notNull(),
   attendedAt: ts('attended_at'),
+  createdAt: createdAt(),
+});
+
+// ── the conference forum (EVT-14) ──────────────────────────────────────────
+
+export const forumTopics = pgTable('forum_topics', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  category: text('category'),
+  authorUserId: uuid('author_user_id').notNull(),
+  /** written by the secretariat, so an answer carries weight */
+  official: boolean('official').notNull().default(false),
+  pinned: boolean('pinned').notNull().default(false),
+  locked: boolean('locked').notNull().default(false),
+  hidden: boolean('hidden').notNull().default(false),
+  replyCount: integer('reply_count').notNull().default(0),
+  viewCount: integer('view_count').notNull().default(0),
+  lastReplyAt: ts('last_reply_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const forumPosts = pgTable('forum_posts', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  topicId: uuid('topic_id').notNull(),
+  parentId: uuid('parent_id'),
+  body: text('body').notNull(),
+  authorUserId: uuid('author_user_id').notNull(),
+  official: boolean('official').notNull().default(false),
+  isAnswer: boolean('is_answer').notNull().default(false),
+  hidden: boolean('hidden').notNull().default(false),
+  likeCount: integer('like_count').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  editedAt: ts('edited_at'),
+});
+
+export const forumLikes = pgTable('forum_likes', {
+  tenantId: uuid('tenant_id').notNull(),
+  postId: uuid('post_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  at: ts('at').notNull().defaultNow(),
+});
+
+export type ForumReportStatus = 'open' | 'kept' | 'removed';
+
+export const forumReports = pgTable('forum_reports', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  topicId: uuid('topic_id'),
+  postId: uuid('post_id'),
+  reporterUserId: uuid('reporter_user_id').notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').$type<ForumReportStatus>().notNull().default('open'),
+  handledBy: uuid('handled_by'),
+  handledAt: ts('handled_at'),
   createdAt: createdAt(),
 });
 

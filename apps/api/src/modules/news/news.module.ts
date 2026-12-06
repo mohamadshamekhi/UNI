@@ -4,14 +4,15 @@ import { FilesModule } from '../files/files.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
+import { ForumService } from './forum.service.js';
 import { EventsAdminController, EventsController, NewsAdminController, NewsFeedController, NewsPublicFilesController } from './news.controller.js';
 import { NewsService } from './news.service.js';
 
 @Module({
   imports: [AclModule, FilesModule, PaymentsModule],
-  providers: [NewsService, EventsService, CertificatesService],
+  providers: [NewsService, EventsService, CertificatesService, ForumService],
   controllers: [NewsFeedController, NewsPublicFilesController, NewsAdminController, EventsController, EventsAdminController],
-  exports: [NewsService, EventsService, CertificatesService],
+  exports: [NewsService, EventsService, CertificatesService, ForumService],
 })
 export class NewsModule implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('NewsSchedule');

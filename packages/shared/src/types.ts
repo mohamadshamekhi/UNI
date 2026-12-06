@@ -747,6 +747,7 @@ export interface EventDetail extends Omit<EventCard, "online" | "callForPapers">
   workshops: EventWorkshop[];
   addons: EventAddon[];
   companions: { enabled: boolean; fee: number; max: number };
+  forum: { enabled: boolean; writers: "registered" | "members" };
   mine: { id: string; status: RegistrationStatus; code: string; attended: boolean; paymentId: string | null } | null;
   feeAmount: number | null;
 }
@@ -930,6 +931,72 @@ export interface CheckinRow {
   fullName: string;
   companion: boolean;
   code: string;
+}
+
+// ── the conference forum (EVT-14) ─────────────────────────────────────────
+
+export interface ForumTopicRow {
+  id: string;
+  title: string;
+  body: string;
+  category: string | null;
+  author: string;
+  official: boolean;
+  pinned: boolean;
+  locked: boolean;
+  hidden: boolean;
+  replyCount: number;
+  viewCount: number;
+  lastReplyAt: string | null;
+  createdAt: string;
+}
+
+export interface ForumPostRow {
+  id: string;
+  parentId: string | null;
+  body: string;
+  author: string;
+  official: boolean;
+  isAnswer: boolean;
+  hidden: boolean;
+  likeCount: number;
+  liked: boolean;
+  isMine: boolean;
+  editable: boolean;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export interface ForumList {
+  can: { write: boolean; moderate: boolean };
+  categories: { name: string; count: number }[];
+  topics: ForumTopicRow[];
+}
+
+export interface ForumThread {
+  can: { write: boolean; moderate: boolean };
+  topic: ForumTopicRow & { isMine: boolean };
+  posts: ForumPostRow[];
+}
+
+export interface ForumReportRow {
+  id: string;
+  status: "open" | "kept" | "removed";
+  reason: string;
+  reporter: string;
+  topicId: string | null;
+  postId: string | null;
+  target: string;
+  createdAt: string;
+}
+
+export interface ForumSummary {
+  enabled: boolean;
+  writers: "registered" | "members";
+  topics: number;
+  posts: number;
+  openReports: number;
+  unanswered: number;
 }
 
 // ── certificates (EVT-13) ─────────────────────────────────────────────────

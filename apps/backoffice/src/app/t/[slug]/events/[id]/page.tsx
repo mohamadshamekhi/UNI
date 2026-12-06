@@ -23,6 +23,7 @@ import { FormBuilder } from "@/components/workflow/step-editor";
 import { useCan, useSlug, useUnits } from "@/lib/hooks";
 import { PageBuilder } from "@/components/events/page-builder";
 import { Certificates } from "@/components/events/certificates";
+import { ForumAdmin } from "@/components/events/forum-admin";
 import { Checkin } from "@/components/events/checkin";
 import { TicketsEditor } from "@/components/events/tickets-editor";
 import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/components/events/paper-call";
@@ -53,6 +54,8 @@ interface EventRow {
   form: FormFieldDef[];
   feeAmount: number | null;
   companionsEnabled: boolean;
+  forumEnabled: boolean;
+  forumWriters: "registered" | "members";
   companionFee: number;
   companionMax: number;
   paperTrackId: string | null;
@@ -84,6 +87,8 @@ const blank = (): Omit<EventRow, "id" | "status" | "counts"> => {
   start.setHours(10, 0, 0, 0);
   return {
     companionsEnabled: false,
+    forumEnabled: false,
+    forumWriters: "registered" as const,
     companionFee: 0,
     companionMax: 2,
     title: "",
@@ -144,7 +149,7 @@ function EventEditor({ event }: { event?: EventRow }) {
   const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }), retry: false });
   const partners = useQuery({ queryKey: ["event-partners", slug], queryFn: () => api<{ id: string; nameFa: string }[]>("/v1/admin/event-partner-tenants", { tenant: slug }) });
   const [v, setV] = useState(() => (event ? { ...blank(), ...event, descriptionHtml: event.descriptionHtml ?? "", category: event.category ?? "", organizer: event.organizer ?? "", location: event.location ?? "", onlineUrl: event.onlineUrl ?? "" } : blank()));
-  const [tab, setTab] = useState<"details" | "registrations" | "page" | "tickets" | "checkin" | "certificates">("details");
+  const [tab, setTab] = useState<"details" | "registrations" | "page" | "tickets" | "checkin" | "certificates" | "forum">("details");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -235,16 +240,18 @@ function EventEditor({ event }: { event?: EventRow }) {
             </Button>
           )}
           <div role="tablist" aria-label="بخش‌ها" data-guide="event-tabs" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
-            {(["details", "page", "tickets", "registrations", "checkin", "certificates"] as const).map((t) => (
+            {(["details", "page", "tickets", "registrations", "checkin", "certificates", "forum"] as const).map((t) => (
               <button key={t} role="tab" type="button" data-guide={t === "page" ? "event-page-tab" : undefined} aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
-                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : t === "tickets" ? "ثبت‌نام و تعرفه" : t === "checkin" ? "ورود و حضور" : t === "certificates" ? "گواهینامه‌ها" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
+                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : t === "tickets" ? "ثبت‌نام و تعرفه" : t === "checkin" ? "ورود و حضور" : t === "certificates" ? "گواهینامه‌ها" : t === "forum" ? "تالار گفتگو" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {tab === "certificates" && event ? (
+      {tab === "forum" && event ? (
+        <ForumAdmin slug={slug} eventId={event.id} event={event} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} />
+      ) : tab === "certificates" && event ? (
         <Certificates slug={slug} eventId={event.id} disabled={!!closed} />
       ) : tab === "checkin" && event ? (
         <Checkin slug={slug} eventId={event.id} />

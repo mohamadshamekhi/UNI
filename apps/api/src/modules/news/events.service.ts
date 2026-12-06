@@ -91,6 +91,8 @@ export interface EventInput {
   title: string;
   /** companions (EVT-11) */
   companionsEnabled?: boolean;
+  forumEnabled?: boolean;
+  forumWriters?: 'registered' | 'members';
   companionFee?: number;
   companionMax?: number;
   descriptionHtml?: string;
@@ -244,6 +246,8 @@ export class EventsService implements OnModuleInit {
       ...(input.newsPostId !== undefined ? { newsPostId: input.newsPostId } : {}),
       ...(input.feeAmount !== undefined ? { feeAmount: input.feeAmount } : {}),
       ...(input.companionsEnabled !== undefined ? { companionsEnabled: input.companionsEnabled } : {}),
+      ...(input.forumEnabled !== undefined ? { forumEnabled: input.forumEnabled } : {}),
+      ...(input.forumWriters !== undefined ? { forumWriters: input.forumWriters } : {}),
       ...(input.companionFee !== undefined ? { companionFee: Math.max(0, input.companionFee) } : {}),
       ...(input.companionMax !== undefined ? { companionMax: Math.min(10, Math.max(1, input.companionMax)) } : {}),
       ...(input.paperTrackId !== undefined ? { paperTrackId: input.paperTrackId } : {}),
@@ -996,6 +1000,7 @@ export class EventsService implements OnModuleInit {
       tickets: await this.publicTickets(e, ctx.userId ?? null),
       ...(await this.publicExtras(e.id)),
       companions: { enabled: e.companionsEnabled, fee: e.companionFee, max: e.companionMax },
+      forum: { enabled: e.forumEnabled, writers: e.forumWriters },
       callForPapers: await this.callInfo(e, ctx.userId ?? null),
       mine: mine ? { id: mine.id, status: mine.status, code: mine.code, attended: !!mine.attendedAt, paymentId: mine.paymentRequestId } : null,
       feeAmount: e.feeAmount,

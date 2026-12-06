@@ -25,6 +25,7 @@ import type { Audience, EventStatus, NewsStatus, PaperFlow, RegistrationRule } f
 import { FilesService } from '../files/files.service.js';
 import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
+import { ForumService } from './forum.service.js';
 import { NewsService, type ChannelRole } from './news.service.js';
 
 const POLICIES = ['direct', 'single', 'multi'] as const;
@@ -130,6 +131,8 @@ class EventBody {
   @IsOptional() @IsInt() @Min(1000) @Max(100_000_000_000) feeAmount?: number | null;
   /** companions (EVT-11): whether they are allowed, what one costs and how many */
   @IsOptional() @IsBoolean() companionsEnabled?: boolean;
+  @IsOptional() @IsBoolean() forumEnabled?: boolean;
+  @IsOptional() @IsIn(['registered', 'members']) forumWriters?: 'registered' | 'members';
   @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) companionFee?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10) companionMax?: number;
   @IsOptional() @IsUUID() paperTrackId?: string | null;
@@ -162,6 +165,8 @@ class EventPatch {
   @IsOptional() @IsInt() @Min(1000) @Max(100_000_000_000) feeAmount?: number | null;
   /** companions (EVT-11): whether they are allowed, what one costs and how many */
   @IsOptional() @IsBoolean() companionsEnabled?: boolean;
+  @IsOptional() @IsBoolean() forumEnabled?: boolean;
+  @IsOptional() @IsIn(['registered', 'members']) forumWriters?: 'registered' | 'members';
   @IsOptional() @IsInt() @Min(0) @Max(100_000_000_000) companionFee?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10) companionMax?: number;
   @IsOptional() @IsUUID() paperTrackId?: string | null;
@@ -202,6 +207,40 @@ class CallDecisionBody {
 
 class AttendanceBody {
   @IsBoolean() attended: boolean;
+}
+
+/** EVT-14: the forum. Bodies are plain text; the service checks their length. */
+class TopicBody {
+  @IsString() @MaxLength(200) title: string;
+  @IsString() @MaxLength(5000) body: string;
+  @IsOptional() @IsString() @MaxLength(60) category?: string;
+}
+
+class ForumPostBody {
+  @IsString() @MaxLength(5000) body: string;
+  @IsOptional() @IsUUID() parentId?: string;
+}
+
+class ReportBody {
+  @IsString() @MaxLength(500) reason: string;
+}
+
+class ModerateTopicBody {
+  @IsOptional() @IsBoolean() pinned?: boolean;
+  @IsOptional() @IsBoolean() locked?: boolean;
+  @IsOptional() @IsBoolean() hidden?: boolean;
+}
+
+class HiddenBody {
+  @IsBoolean() hidden: boolean;
+}
+
+class AnswerBody {
+  @IsBoolean() isAnswer: boolean;
+}
+
+class ReportActionBody {
+  @IsIn(['kept', 'removed']) action: 'kept' | 'removed';
 }
 
 class CertificateIssueBody {
@@ -425,6 +464,7 @@ export class EventsController {
   constructor(
     private readonly events: EventsService,
     private readonly certificates: CertificatesService,
+    private readonly forum: ForumService,
   ) {}
 
   @Get('events')
@@ -453,6 +493,67 @@ export class EventsController {
   @Get('events/:id/badge')
   badge(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badge(id);
+  }
+
+  // ── EVT-14: the conference forum ─────────────────────────────────────────
+
+  @Get('events/:id/forum/topics')
+  forumTopics(@Param('id', ParseUUIDPipe) id: string, @Query('query') query?: string, @Query('category') category?: string, @Query('mine') mine?: string) {
+    return this.forum.topics(id, { query, category, mine: mine === '1' });
+  }
+
+  @Post('events/:id/forum/topics')
+  createTopic(@Param('id', ParseUUIDPipe) id: string, @Body() body: TopicBody) {
+    return this.forum.createTopic(id, body);
+  }
+
+  @Get('forum/topics/:topicId')
+  forumTopic(@Param('topicId', ParseUUIDPipe) topicId: string) {
+    return this.forum.topic(topicId);
+  }
+
+  @Delete('forum/topics/:topicId')
+  deleteTopic(@Param('topicId', ParseUUIDPipe) topicId: string) {
+    return this.forum.removeTopic(topicId);
+  }
+
+  @Post('forum/topics/:topicId/posts')
+  forumReply(@Param('topicId', ParseUUIDPipe) topicId: string, @Body() body: ForumPostBody) {
+    return this.forum.reply(topicId, body);
+  }
+
+  @Patch('forum/posts/:postId')
+  editPost(@Param('postId', ParseUUIDPipe) postId: string, @Body() body: ForumPostBody) {
+    return this.forum.editPost(postId, { body: body.body });
+  }
+
+  @Delete('forum/posts/:postId')
+  deletePost(@Param('postId', ParseUUIDPipe) postId: string) {
+    return this.forum.removePost(postId);
+  }
+
+  @Post('forum/posts/:postId/like')
+  @HttpCode(200)
+  likePost(@Param('postId', ParseUUIDPipe) postId: string) {
+    return this.forum.like(postId);
+  }
+
+  @Post('forum/posts/:postId/answer')
+  @HttpCode(200)
+  answerPost(@Param('postId', ParseUUIDPipe) postId: string, @Body() body: AnswerBody) {
+    return this.forum.markAnswer(postId, body.isAnswer);
+  }
+
+  @Post('forum/topics/:topicId/report')
+  @HttpCode(200)
+  reportTopic(@Param('topicId', ParseUUIDPipe) topicId: string, @Body() body: ReportBody) {
+    return this.forum.report({ topicId }, body);
+  }
+
+  @Post('forum/posts/:postId/report')
+  @HttpCode(200)
+  reportPost(@Param('postId', ParseUUIDPipe) postId: string, @Body() body: ReportBody) {
+    return this.forum.report({ postId }, body);
   }
 
   /** EVT-13: my certificates, and one of them laid out for printing. */
@@ -494,6 +595,7 @@ export class EventsAdminController {
   constructor(
     private readonly events: EventsService,
     private readonly certificates: CertificatesService,
+    private readonly forum: ForumService,
   ) {}
 
   @Get('events')
@@ -684,6 +786,34 @@ export class EventsAdminController {
   @Get('events/:id/badges')
   badges(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badges(id);
+  }
+
+  // ── EVT-14: moderating the forum ─────────────────────────────────────────
+
+  @Get('events/:id/forum')
+  forumSummary(@Param('id', ParseUUIDPipe) id: string) {
+    return this.forum.summary(id);
+  }
+
+  @Get('events/:id/forum/reports')
+  forumReports(@Param('id', ParseUUIDPipe) id: string, @Query('status') status?: string) {
+    return this.forum.reports(id, status ?? 'open');
+  }
+
+  @Post('forum/reports/:reportId')
+  @HttpCode(200)
+  handleForumReport(@Param('reportId', ParseUUIDPipe) reportId: string, @Body() body: ReportActionBody) {
+    return this.forum.handleReport(reportId, body.action);
+  }
+
+  @Patch('forum/topics/:topicId')
+  moderateTopic(@Param('topicId', ParseUUIDPipe) topicId: string, @Body() body: ModerateTopicBody) {
+    return this.forum.moderateTopic(topicId, body);
+  }
+
+  @Patch('forum/posts/:postId/hidden')
+  hideForumPost(@Param('postId', ParseUUIDPipe) postId: string, @Body() body: HiddenBody) {
+    return this.forum.hidePost(postId, body.hidden);
   }
 
   // ── EVT-13: certificate templates and issuing ────────────────────────────
