@@ -22,6 +22,7 @@ import { uploadFile } from "@/components/news/upload";
 import { FormBuilder } from "@/components/workflow/step-editor";
 import { useCan, useSlug, useUnits } from "@/lib/hooks";
 import { PageBuilder } from "@/components/events/page-builder";
+import { TicketsEditor } from "@/components/events/tickets-editor";
 import { CallStatus, DEFAULT_FLOW, FlowEditor, type PaperFlow } from "@/components/events/paper-call";
 
 interface EventRow {
@@ -135,7 +136,7 @@ function EventEditor({ event }: { event?: EventRow }) {
   const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }), retry: false });
   const partners = useQuery({ queryKey: ["event-partners", slug], queryFn: () => api<{ id: string; nameFa: string }[]>("/v1/admin/event-partner-tenants", { tenant: slug }) });
   const [v, setV] = useState(() => (event ? { ...blank(), ...event, descriptionHtml: event.descriptionHtml ?? "", category: event.category ?? "", organizer: event.organizer ?? "", location: event.location ?? "", onlineUrl: event.onlineUrl ?? "" } : blank()));
-  const [tab, setTab] = useState<"details" | "registrations" | "page">("details");
+  const [tab, setTab] = useState<"details" | "registrations" | "page" | "tickets">("details");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -226,9 +227,9 @@ function EventEditor({ event }: { event?: EventRow }) {
             </Button>
           )}
           <div role="tablist" aria-label="بخش‌ها" data-guide="event-tabs" className="ms-auto flex gap-1 rounded-full bg-muted/60 p-1">
-            {(["details", "page", "registrations"] as const).map((t) => (
+            {(["details", "page", "tickets", "registrations"] as const).map((t) => (
               <button key={t} role="tab" type="button" data-guide={t === "page" ? "event-page-tab" : undefined} aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 cursor-pointer rounded-full px-4 text-sm ${tab === t ? "bg-card font-semibold shadow-sm" : ""}`}>
-                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
+                {t === "details" ? "مشخصات" : t === "page" ? "صفحه همایش" : t === "tickets" ? "ثبت‌نام و تعرفه" : `ثبت‌نام‌ها (${fmtNum(Object.entries(event.counts).filter(([s]) => s !== "cancelled").reduce((a, [, n]) => a + (n ?? 0), 0))})`}
               </button>
             ))}
           </div>
@@ -237,6 +238,8 @@ function EventEditor({ event }: { event?: EventRow }) {
 
       {tab === "registrations" && event ? (
         <Registrations event={event} />
+      ) : tab === "tickets" && event ? (
+        <TicketsEditor slug={slug} eventId={event.id} disabled={!!closed} />
       ) : tab === "page" && event ? (
         <PageBuilder slug={slug} eventId={event.id} page={event.page ?? { sections: [] }} files={event.pageFiles} dates={{ startsAt: event.startsAt, paperDeadline: event.paperDeadline, registrationDeadline: event.registrationDeadline }} portalUrl={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000"} disabled={!!closed} />
       ) : (

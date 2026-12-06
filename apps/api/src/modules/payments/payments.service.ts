@@ -45,6 +45,12 @@ export interface NewRequest {
   refStepId?: string | null;
   expiresAt?: Date | null;
   idempotencyKey: string;
+  /**
+   * The amount to charge, when the caller works it out itself (EVT-10: a conference basket is the
+   * group's tariff plus its extras, less a discount code). The tariff is still recorded, so the
+   * audit trail shows both what the price list said and what was asked for.
+   */
+  amount?: number;
 }
 
 /**
@@ -188,7 +194,7 @@ export class PaymentsService implements OnModuleInit {
     const [existing] = await tx.select().from(paymentRequests).where(eq(paymentRequests.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) return existing;
     const fee = await this.currentFee(tx, input.serviceKey);
-    if (!fee) throw new AppError('FEE_NOT_DEFINED', { serviceKey: input.serviceKey });
+    if (!fee && input.amount === undefined) throw new AppError('FEE_NOT_DEFINED', { serviceKey: input.serviceKey });
     const now = new Date();
     const [{ n }] = (await tx.execute<{ n: string }>(sql`select nextval('payment_tracking_seq')::text as n`)).rows as [{ n: string }];
     const [r] = await tx
@@ -197,9 +203,9 @@ export class PaymentsService implements OnModuleInit {
         tenantId,
         trackingCode: `PAY-${persianYear(now)}-${n.padStart(6, '0')}`,
         serviceKey: input.serviceKey,
-        feeScheduleId: fee.id,
-        title: input.title || fee.title,
-        amount: fee.amount,
+        feeScheduleId: fee?.id ?? null,
+        title: input.title || fee!.title,
+        amount: input.amount ?? fee!.amount,
         payerUserId: input.payerUserId,
         payerMembershipId: input.payerMembershipId ?? null,
         refType: input.refType,
@@ -214,7 +220,7 @@ export class PaymentsService implements OnModuleInit {
       const [again] = await tx.select().from(paymentRequests).where(eq(paymentRequests.idempotencyKey, input.idempotencyKey)).limit(1);
       return again!;
     }
-    await this.event(tx, r, 'created', { amount: r.amount, feeVersion: fee.version });
+    await this.event(tx, r, 'created', { amount: r.amount, feeVersion: fee?.version ?? null, listPrice: fee?.amount ?? null });
     await this.outbox.emit('payment.requested', { requestId: r.id }, `payment.requested:${r.id}`, tenantId, tx);
     return r;
   }

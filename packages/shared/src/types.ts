@@ -739,8 +739,73 @@ export interface EventDetail extends Omit<EventCard, "online" | "callForPapers">
   allowCancel: boolean;
   form: FormFieldDef[];
   registration: { open: boolean; eligible: boolean; full: boolean };
+  /** the days of a multi-day conference (EVT-10); empty for a one-day event */
+  days: EventDay[];
+  /** registration groups with their own price; empty = the event's single fee */
+  tickets: EventTicket[];
   mine: { id: string; status: RegistrationStatus; code: string; attended: boolean; paymentId: string | null } | null;
   feeAmount: number | null;
+}
+
+export interface EventDay {
+  id: string;
+  day: string;
+  title: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
+/** A registration group as a visitor sees it (EVT-10). */
+export interface EventTicket {
+  id: string;
+  title: string;
+  note: string | null;
+  amount: number;
+  capacity: number | null;
+  remaining: number | null;
+  requiresDocs: boolean;
+  salesFrom: string | null;
+  salesTo: string | null;
+  /** on sale right now and not full */
+  open: boolean;
+  /** the signed-in visitor meets this group's own rule */
+  eligible: boolean;
+}
+
+/** The same group in the organiser's panel, with its seats sold. */
+export interface EventTicketAdmin extends Omit<EventTicket, 'remaining' | 'open' | 'eligible'> {
+  eventId: string;
+  eligibility: RegistrationRule;
+  active: boolean;
+  sort: number;
+  sold: number;
+}
+
+export type DiscountKind = 'percent' | 'amount';
+
+export interface EventDiscount {
+  id: string;
+  eventId: string;
+  code: string;
+  kind: DiscountKind;
+  value: number;
+  maxUses: number | null;
+  usedCount: number;
+  perUserLimit: number;
+  validFrom: string | null;
+  validTo: string | null;
+  ticketIds: string[];
+  active: boolean;
+  createdAt: string;
+}
+
+/** What the portal shows before the person commits: price, discount, total. */
+export interface EventQuote {
+  subtotal: number;
+  discount: number;
+  total: number;
+  code: string | null;
+  lines: { title: string; amount: number }[];
 }
 
 // ── payments & reports (phase 6) ──────────────────────────────────────────

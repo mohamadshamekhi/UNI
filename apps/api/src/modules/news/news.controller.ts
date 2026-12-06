@@ -173,6 +173,19 @@ class EventsQuery extends PageQuery {
 
 class RegisterBody {
   @IsOptional() @IsObject() answers?: Record<string, unknown>;
+  /** EVT-10: which registration group, and an optional discount code */
+  @IsOptional() @IsUUID() ticketId?: string;
+  @IsOptional() @IsString() @MaxLength(32) discountCode?: string;
+}
+
+class QuoteBody {
+  @IsOptional() @IsUUID() ticketId?: string;
+  @IsOptional() @IsString() @MaxLength(32) discountCode?: string;
+}
+
+/** The whole day list of a conference, saved at once. */
+class DaysBody {
+  @IsArray() @ArrayMaxSize(30) days: unknown[];
 }
 
 class DecideBody {
@@ -391,7 +404,14 @@ export class EventsController {
 
   @Post('events/:id/registrations')
   register(@Param('id', ParseUUIDPipe) id: string, @Body() body: RegisterBody) {
-    return this.events.register(id, body.answers);
+    return this.events.register(id, body.answers, body.ticketId ?? null, body.discountCode ?? null);
+  }
+
+  /** What this person would pay for a group, with a discount code applied (EVT-10). */
+  @Post('events/:id/quote')
+  @HttpCode(200)
+  quote(@Param('id', ParseUUIDPipe) id: string, @Body() body: QuoteBody) {
+    return this.events.quote(id, body.ticketId ?? null, body.discountCode ?? null);
   }
 
   @Get('me/event-registrations')
@@ -480,6 +500,59 @@ export class EventsAdminController {
   @HttpCode(200)
   decide(@Param('id', ParseUUIDPipe) id: string, @Body() body: DecideBody) {
     return this.events.decide(id, body.approve);
+  }
+
+  // ── EVT-10: days, registration groups and discount codes ──────────────────
+
+  @Get('events/:id/days')
+  days(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.days(id);
+  }
+
+  @Post('events/:id/days')
+  @HttpCode(200)
+  saveDays(@Param('id', ParseUUIDPipe) id: string, @Body() body: DaysBody) {
+    return this.events.saveDays(id, body.days);
+  }
+
+  @Get('events/:id/tickets')
+  tickets(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.tickets(id);
+  }
+
+  @Post('events/:id/tickets')
+  createTicket(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveTicket(id, body);
+  }
+
+  @Patch('events/:id/tickets/:ticketId')
+  updateTicket(@Param('id', ParseUUIDPipe) id: string, @Param('ticketId', ParseUUIDPipe) ticketId: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveTicket(id, body, ticketId);
+  }
+
+  @Delete('events/:id/tickets/:ticketId')
+  deleteTicket(@Param('id', ParseUUIDPipe) id: string, @Param('ticketId', ParseUUIDPipe) ticketId: string) {
+    return this.events.removeTicket(id, ticketId);
+  }
+
+  @Get('events/:id/discounts')
+  discounts(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.discounts(id);
+  }
+
+  @Post('events/:id/discounts')
+  createDiscount(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveDiscount(id, body);
+  }
+
+  @Patch('events/:id/discounts/:discountId')
+  updateDiscount(@Param('id', ParseUUIDPipe) id: string, @Param('discountId', ParseUUIDPipe) discountId: string, @Body() body: Record<string, unknown>) {
+    return this.events.saveDiscount(id, body, discountId);
+  }
+
+  @Delete('events/:id/discounts/:discountId')
+  disableDiscount(@Param('id', ParseUUIDPipe) id: string, @Param('discountId', ParseUUIDPipe) discountId: string) {
+    return this.events.removeDiscount(id, discountId);
   }
 
   @Post('event-registrations/:id/attendance')

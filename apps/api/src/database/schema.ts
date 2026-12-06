@@ -938,6 +938,85 @@ export const eventRegistrations = pgTable('event_registrations', {
   decidedAt: ts('decided_at'),
   cancelledAt: ts('cancelled_at'),
   paymentRequestId: uuid('payment_request_id'),
+  /** the registration group this person took, and the basket worked out when they registered */
+  ticketId: uuid('ticket_id'),
+  discountId: uuid('discount_id'),
+  subtotal: bigint('subtotal', { mode: 'number' }).notNull().default(0),
+  discount: bigint('discount', { mode: 'number' }).notNull().default(0),
+  total: bigint('total', { mode: 'number' }).notNull().default(0),
+  createdAt: createdAt(),
+});
+
+// ── tickets, days and baskets (EVT-10) ─────────────────────────────────────
+
+/** One day of a multi-day conference; workshops, meals and accommodation hang off it. */
+export const eventDays = pgTable('event_days', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  day: text('day').notNull(),
+  title: text('title'),
+  startsAt: ts('starts_at'),
+  endsAt: ts('ends_at'),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+/** A registration group: its own fee, capacity, sales window and who may take it. */
+export const eventTickets = pgTable('event_tickets', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  title: text('title').notNull(),
+  note: text('note'),
+  amount: bigint('amount', { mode: 'number' }).notNull().default(0),
+  capacity: integer('capacity'),
+  salesFrom: ts('sales_from'),
+  salesTo: ts('sales_to'),
+  eligibility: jsonb('eligibility').$type<RegistrationRule>().notNull().default({}),
+  /** the group asks for proof (student card, employment decree): the form's file fields are required */
+  requiresDocs: boolean('requires_docs').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export type DiscountKind = 'percent' | 'amount';
+
+export const eventDiscounts = pgTable('event_discounts', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  code: text('code').notNull(),
+  kind: text('kind').$type<DiscountKind>().notNull(),
+  value: bigint('value', { mode: 'number' }).notNull(),
+  maxUses: integer('max_uses'),
+  usedCount: integer('used_count').notNull().default(0),
+  perUserLimit: integer('per_user_limit').notNull().default(1),
+  validFrom: ts('valid_from'),
+  validTo: ts('valid_to'),
+  /** empty = every group */
+  ticketIds: uuid('ticket_ids').array().notNull().default(sql`'{}'`),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+});
+
+export type RegistrationItemRef = 'ticket' | 'workshop' | 'addon';
+
+/** One line of a registration's basket: the group's ticket, a workshop, a meal, a bed. */
+export const registrationItems = pgTable('registration_items', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  registrationId: uuid('registration_id').notNull(),
+  companionId: uuid('companion_id'),
+  refType: text('ref_type').$type<RegistrationItemRef>().notNull(),
+  refId: uuid('ref_id').notNull(),
+  title: text('title').notNull(),
+  qty: integer('qty').notNull().default(1),
+  unitAmount: bigint('unit_amount', { mode: 'number' }).notNull().default(0),
+  amount: bigint('amount', { mode: 'number' }).notNull().default(0),
   createdAt: createdAt(),
 });
 

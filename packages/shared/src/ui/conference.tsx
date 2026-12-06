@@ -227,7 +227,7 @@ export function SectionNav({ items, onHero = true }: { items: { id: string; labe
   if (items.length < 3) return null;
   return (
     // a floating glass pill: it rides on the hero's curve, then stays just under the site header
-    <nav aria-label="بخش‌های این صفحه" className={`pointer-events-none sticky top-[4.75rem] z-30 flex justify-center px-4 ${onHero ? "-mt-12 -mb-1" : "mb-2"}`}>
+    <nav aria-label="بخش‌های این صفحه" className={`pointer-events-none fixed top-[7.75rem] z-30 flex justify-center px-4 ${onHero ? "-mt-12 -mb-1" : "mb-2"}`}>
       <ul className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-card/85 p-1.5 shadow-[0_18px_40px_-20px_rgb(15_23_42/0.45)] ring-1 ring-border/70 backdrop-blur-xl [scrollbar-width:none]">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">
@@ -1035,10 +1035,10 @@ export function Slider({ s, slug, eventId }: { s: SliderPageSection; slug: strin
         {count > 1 && (
           <>
             <button type="button" aria-label="اسلاید بعدی" onClick={() => go(at + 1)} className={`absolute end-4 top-1/2 -translate-y-1/2 ${arrow}`}>
-              <ChevronRight aria-hidden className="size-5" />
+              <ChevronLeft aria-hidden className="size-5" />
             </button>
             <button type="button" aria-label="اسلاید قبلی" onClick={() => go(at - 1)} className={`absolute start-4 top-1/2 -translate-y-1/2 ${arrow}`}>
-              <ChevronLeft aria-hidden className="size-5" />
+              <ChevronRight aria-hidden className="size-5" />
             </button>
             {/* where you are, for a slider of more than a handful of pictures */}
             <p className="pointer-events-none absolute end-4 top-4 rounded-full bg-black/40 px-2.5 py-1 text-xs font-bold text-white tabular ring-1 ring-white/20 backdrop-blur-md">

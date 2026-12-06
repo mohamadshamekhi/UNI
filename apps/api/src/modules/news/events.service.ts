@@ -5,7 +5,23 @@ import { z } from 'zod';
 import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
-import { eventRegistrations, events, feeSchedules, fileObjects, type PaperFlow, memberships, tenants, users, type EventStatus, type RegistrationRule, type RegistrationStatus } from '../../database/schema.js';
+import {
+  eventDays,
+  eventDiscounts,
+  eventRegistrations,
+  eventTickets,
+  events,
+  feeSchedules,
+  fileObjects,
+  type PaperFlow,
+  memberships,
+  registrationItems,
+  tenants,
+  users,
+  type EventStatus,
+  type RegistrationRule,
+  type RegistrationStatus,
+} from '../../database/schema.js';
 import { AclService } from '../acl/acl.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
@@ -14,6 +30,7 @@ import { formFieldSchema } from '../workflow/definition.js';
 import { validateForm } from '../workflow/forms.js';
 import { pgArray } from './audience.js';
 import { cleanPage, normalizePage, pageFileIds, pageSchema } from './event-page.js';
+import { daysSchema, discountOff, discountSchema, normalizeCode, onSale, ticketSchema, type DiscountInput, type TicketInput } from './event-tickets.js';
 import { cleanHtml } from './html.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -125,10 +142,11 @@ export class EventsService implements OnModuleInit {
   }
 
   /** Paid registration: creates its payment request (amount from the event's tariff). */
-  private async requestPayment(tx: Executor, e: EventRow, registrationId: string, userId: string, membershipId: string | null) {
+  private async requestPayment(tx: Executor, e: EventRow, registrationId: string, userId: string, membershipId: string | null, basket?: { ticketId: string | null; total: number }) {
     const deadline = e.registrationDeadline && e.registrationDeadline.getTime() < Date.now() + PAY_WINDOW_MS ? e.registrationDeadline : new Date(Date.now() + PAY_WINDOW_MS);
     const pr = await this.payments.createRequest(tx, e.tenantId, {
-      serviceKey: `event:${e.id}`,
+      serviceKey: basket?.ticketId ? `ticket:${basket.ticketId}` : `event:${e.id}`,
+      ...(basket ? { amount: basket.total } : {}),
       title: `ثبت‌نام «${e.title}»`,
       payerUserId: userId,
       payerMembershipId: membershipId,
@@ -416,6 +434,8 @@ export class EventsService implements OnModuleInit {
         .leftJoin(tenants, eq(tenants.id, eventRegistrations.homeTenantId))
         .where(eq(eventRegistrations.eventId, id))
         .orderBy(asc(eventRegistrations.createdAt));
+      const tickets = new Map((await tx.select({ id: eventTickets.id, title: eventTickets.title }).from(eventTickets).where(eq(eventTickets.eventId, id))).map((t) => [t.id, t.title] as const));
+      const codes = new Map((await tx.select({ id: eventDiscounts.id, code: eventDiscounts.code }).from(eventDiscounts).where(eq(eventDiscounts.eventId, id))).map((d) => [d.id, d.code] as const));
       return rows.map(({ r, fullName, mobile, email, homeTenant }) => ({
         id: r.id,
         status: r.status,
@@ -427,6 +447,11 @@ export class EventsService implements OnModuleInit {
         answers: r.answers,
         attendedAt: r.attendedAt,
         createdAt: r.createdAt,
+        ticket: r.ticketId ? (tickets.get(r.ticketId) ?? null) : null,
+        discountCode: r.discountId ? (codes.get(r.discountId) ?? null) : null,
+        subtotal: r.subtotal,
+        discount: r.discount,
+        total: r.total,
       }));
     });
   }
@@ -437,9 +462,26 @@ export class EventsService implements OnModuleInit {
     const rows = await this.registrations(id);
     const form = (e.form as { key: string; label: string }[]) ?? [];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['کد', 'نام', 'موبایل', 'ایمیل', 'دانشگاه', 'وضعیت', 'حضور', 'تاریخ ثبت‌نام', ...form.map((f) => f.label)];
+    const head = ['کد', 'نام', 'موبایل', 'ایمیل', 'دانشگاه', 'گروه ثبت‌نام', 'مبلغ', 'تخفیف', 'پرداختنی', 'کد تخفیف', 'وضعیت', 'حضور', 'تاریخ ثبت‌نام', ...form.map((f) => f.label)];
     const lines = rows.map((r) =>
-      [r.code, r.fullName, r.mobile, r.email, r.homeTenant, r.status, r.attendedAt ? 'بله' : '', r.createdAt.toISOString(), ...form.map((f) => r.answers[f.key])].map(esc).join(','),
+      [
+        r.code,
+        r.fullName,
+        r.mobile,
+        r.email,
+        r.homeTenant,
+        r.ticket,
+        r.subtotal,
+        r.discount,
+        r.total,
+        r.discountCode,
+        r.status,
+        r.attendedAt ? 'بله' : '',
+        r.createdAt.toISOString(),
+        ...form.map((f) => r.answers[f.key]),
+      ]
+        .map(esc)
+        .join(','),
     );
     await this.audit.record({ action: 'event.registrations.exported', targetType: 'event', targetId: id, after: { rows: rows.length } });
     return { filename: `registrations-${id.slice(0, 8)}.csv`, body: `﻿${[head.map(esc).join(','), ...lines].join('\r\n')}` };
@@ -647,14 +689,278 @@ export class EventsService implements OnModuleInit {
       form: e.form,
       host: e.tenantId === ctx.tenant!.id ? null : host,
       registration: { open, eligible, full: !!e.capacity && taken >= e.capacity },
+      days: await this.db.sys.select().from(eventDays).where(eq(eventDays.eventId, e.id)).orderBy(asc(eventDays.day)),
+      tickets: await this.publicTickets(e, ctx.userId ?? null),
       callForPapers: await this.callInfo(e, ctx.userId ?? null),
       mine: mine ? { id: mine.id, status: mine.status, code: mine.code, attended: !!mine.attendedAt, paymentId: mine.paymentRequestId } : null,
       feeAmount: e.feeAmount,
     };
   }
 
+
+  // ── EVT-10: days, registration groups, discount codes ─────────────────────
+
+  /** The organiser's own view of a group: what it costs and how many seats went. */
+  private async ticketRows(tx: Executor, eventId: string) {
+    const rows = await tx.select().from(eventTickets).where(eq(eventTickets.eventId, eventId)).orderBy(asc(eventTickets.sort), asc(eventTickets.createdAt));
+    const sold = new Map(
+      (
+        await tx.execute<{ ticket_id: string; n: number }>(
+          sql`select ticket_id, count(*)::int as n from event_registrations
+              where event_id = ${eventId} and ticket_id is not null and status in ('registered', 'pending', 'approved', 'awaiting_payment')
+              group by ticket_id`,
+        )
+      ).rows.map((r) => [r.ticket_id, r.n] as const),
+    );
+    return rows.map((t) => ({ ...t, sold: sold.get(t.id) ?? 0 }));
+  }
+
+  async days(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      return tx.select().from(eventDays).where(eq(eventDays.eventId, eventId)).orderBy(asc(eventDays.day));
+    });
+  }
+
+  /** The whole list at once: the day editor is a table the organiser fills in and saves. */
+  async saveDays(eventId: string, input: unknown) {
+    const parsed = daysSchema.safeParse(input);
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: 'days' });
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      await tx.delete(eventDays).where(eq(eventDays.eventId, eventId));
+      if (parsed.data.length)
+        await tx.insert(eventDays).values(
+          parsed.data.map((d, i) => ({
+            tenantId: e.tenantId,
+            eventId,
+            day: d.day,
+            title: d.title?.trim() || null,
+            startsAt: d.startsAt ? new Date(d.startsAt) : null,
+            endsAt: d.endsAt ? new Date(d.endsAt) : null,
+            sort: i,
+          })),
+        );
+      await this.audit.record({ action: 'event.days.saved', targetType: 'event', targetId: eventId, after: { days: parsed.data.length } });
+      return tx.select().from(eventDays).where(eq(eventDays.eventId, eventId)).orderBy(asc(eventDays.day));
+    });
+  }
+
+  async tickets(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      return this.ticketRows(tx, eventId);
+    });
+  }
+
+  async saveTicket(eventId: string, input: unknown, ticketId?: string) {
+    const parsed = ticketSchema.safeParse(input);
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'ticket' });
+    const t: TicketInput = parsed.data;
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const values = {
+        title: t.title,
+        note: t.note?.trim() || null,
+        amount: t.amount,
+        capacity: t.capacity ?? null,
+        salesFrom: t.salesFrom ? new Date(t.salesFrom) : null,
+        salesTo: t.salesTo ? new Date(t.salesTo) : null,
+        eligibility: t.eligibility as RegistrationRule,
+        requiresDocs: t.requiresDocs,
+        active: t.active,
+        sort: t.sort,
+      };
+      const [row] = ticketId
+        ? await tx
+            .update(eventTickets)
+            .set({ ...values, updatedAt: new Date() })
+            .where(and(eq(eventTickets.id, ticketId), eq(eventTickets.eventId, eventId)))
+            .returning()
+        : await tx
+            .insert(eventTickets)
+            .values({ tenantId: e.tenantId, eventId, ...values })
+            .returning();
+      if (!row) throw new AppError('NOT_FOUND');
+      // the group's own tariff, so the price list keeps its history like every other fee (PAY-10)
+      await this.syncTicketFee(tx, e, row.id, row.title, row.amount);
+      await this.audit.record({ action: ticketId ? 'event.ticket.updated' : 'event.ticket.created', targetType: 'event', targetId: eventId, after: { ticketId: row.id, title: row.title, amount: row.amount } });
+      return row;
+    });
+  }
+
+  /** A group that already has registrations is never deleted: its price history must stay. */
+  async removeTicket(eventId: string, ticketId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const [{ n }] = (await tx.execute<{ n: number }>(sql`select count(*)::int as n from event_registrations where ticket_id = ${ticketId}`)).rows as [{ n: number }];
+      if (n) throw new AppError('TICKET_IN_USE');
+      await tx.delete(eventTickets).where(and(eq(eventTickets.id, ticketId), eq(eventTickets.eventId, eventId)));
+      await this.audit.record({ action: 'event.ticket.deleted', targetType: 'event', targetId: eventId, before: { ticketId } });
+      return { ok: true };
+    });
+  }
+
+  private async syncTicketFee(tx: Executor, e: EventRow, ticketId: string, title: string, amount: number) {
+    // a free group has nothing to charge, and a tariff is always a positive amount
+    if (amount <= 0) return;
+    // the fee key must stay within 80 characters: the group's own id is unique on its own
+    const key = `ticket:${ticketId}`;
+    const current = await this.payments.currentFee(tx, key);
+    if (current?.amount === amount) return;
+    const [{ v }] = (await tx.execute<{ v: number }>(sql`select coalesce(max(version), 0)::int + 1 as v from fee_schedules where service_key = ${key}`)).rows as [{ v: number }];
+    await tx.insert(feeSchedules).values({ tenantId: e.tenantId, serviceKey: key, title: `${title} — ${e.title}`.slice(0, 200), amount, version: v, createdBy: requestContext.get().userId });
+  }
+
+  async discounts(eventId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      return tx.select().from(eventDiscounts).where(eq(eventDiscounts.eventId, eventId)).orderBy(desc(eventDiscounts.createdAt));
+    });
+  }
+
+  async saveDiscount(eventId: string, input: unknown, discountId?: string) {
+    const parsed = discountSchema.safeParse(input);
+    if (!parsed.success) throw new AppError('VALIDATION_FAILED', { field: parsed.error.issues[0]?.path.join('.') || 'discount' });
+    const d: DiscountInput = parsed.data;
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      const values = {
+        code: normalizeCode(d.code),
+        kind: d.kind,
+        value: d.value,
+        maxUses: d.maxUses ?? null,
+        perUserLimit: d.perUserLimit,
+        validFrom: d.validFrom ? new Date(d.validFrom) : null,
+        validTo: d.validTo ? new Date(d.validTo) : null,
+        ticketIds: d.ticketIds,
+        active: d.active,
+      };
+      const [row] = discountId
+        ? await tx
+            .update(eventDiscounts)
+            .set(values)
+            .where(and(eq(eventDiscounts.id, discountId), eq(eventDiscounts.eventId, eventId)))
+            .returning()
+        : await tx
+            .insert(eventDiscounts)
+            .values({ tenantId: e.tenantId, eventId, createdBy: requestContext.get().userId, ...values })
+            .returning();
+      if (!row) throw new AppError('NOT_FOUND');
+      await this.audit.record({ action: discountId ? 'event.discount.updated' : 'event.discount.created', targetType: 'event', targetId: eventId, after: { discountId: row.id, code: row.code, kind: row.kind, value: row.value } });
+      return row;
+    });
+  }
+
+  async removeDiscount(eventId: string, discountId: string) {
+    return this.db.run(async (tx) => {
+      const e = await this.load(tx, eventId);
+      await this.assertManage(e.organizerUnitId);
+      await tx.update(eventDiscounts).set({ active: false }).where(and(eq(eventDiscounts.id, discountId), eq(eventDiscounts.eventId, eventId)));
+      await this.audit.record({ action: 'event.discount.disabled', targetType: 'event', targetId: eventId, before: { discountId } });
+      return { ok: true };
+    });
+  }
+
+  /** The groups a visitor sees on the event page: price, seats left, and whether they qualify. */
+  private async publicTickets(e: EventRow, userId: string | null) {
+    const rows = await this.ticketRows(this.db.sys, e.id);
+    const now = new Date();
+    return Promise.all(
+      rows
+        .filter((t) => t.active)
+        .map(async (t) => {
+          const left = t.capacity === null ? null : Math.max(0, t.capacity - t.sold);
+          const hasRule = Object.values(t.eligibility ?? {}).some((v) => (Array.isArray(v) ? v.length : !!v));
+          const eligible = !userId ? false : hasRule ? (await this.eligible({ ...e, registrationRule: t.eligibility }, userId)).ok : (await this.eligible(e, userId)).ok;
+          return {
+            id: t.id,
+            title: t.title,
+            note: t.note,
+            amount: t.amount,
+            capacity: t.capacity,
+            remaining: left,
+            requiresDocs: t.requiresDocs,
+            salesFrom: t.salesFrom,
+            salesTo: t.salesTo,
+            open: onSale(t, now) && left !== 0,
+            eligible,
+          };
+        }),
+    );
+  }
+
+  /**
+   * What this person would pay: the group's price less a discount code. Used both by the portal,
+   * to show the total before registering, and by register() itself, so the two never disagree.
+   */
+  private async priceBasket(tx: Executor, e: EventRow, userId: string, membershipId: string | null, ticketId: string | null, code: string | null) {
+    const rows = await this.ticketRows(tx, e.id);
+    const onlyLegacy = !rows.length;
+    // an event made before groups existed keeps its single fee
+    if (onlyLegacy) {
+      const amount = e.feeAmount ?? 0;
+      return { ticket: null, subtotal: amount, discount: 0, total: amount, discountRow: null, lines: [] as { title: string; amount: number }[] };
+    }
+    const t = rows.find((r) => r.id === ticketId);
+    if (!t) throw new AppError('TICKET_REQUIRED');
+    if (!onSale(t)) throw new AppError('TICKET_UNAVAILABLE');
+    if (t.capacity !== null && t.sold >= t.capacity) throw new AppError('TICKET_FULL');
+    const hasRule = Object.values(t.eligibility ?? {}).some((v) => (Array.isArray(v) ? v.length : !!v));
+    if (hasRule && !(await this.eligible({ ...e, registrationRule: t.eligibility }, userId)).ok) throw new AppError('TICKET_NOT_ELIGIBLE');
+    const subtotal = t.amount;
+    let discount = 0;
+    let discountRow: typeof eventDiscounts.$inferSelect | null = null;
+    if (code?.trim()) {
+      const wanted = normalizeCode(code);
+      const [d] = await tx
+        .select()
+        .from(eventDiscounts)
+        .where(and(eq(eventDiscounts.eventId, e.id), eq(eventDiscounts.code, wanted)))
+        .limit(1);
+      const now = new Date();
+      const live = d && d.active && (!d.validFrom || d.validFrom <= now) && (!d.validTo || d.validTo > now) && (!d.ticketIds.length || d.ticketIds.includes(t.id));
+      if (!live) throw new AppError('DISCOUNT_INVALID');
+      if (d!.maxUses !== null && d!.usedCount >= d!.maxUses) throw new AppError('DISCOUNT_EXHAUSTED');
+      const [{ n }] = (
+        await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from event_registrations where discount_id = ${d!.id} and user_id = ${userId} and status <> 'cancelled'`,
+        )
+      ).rows as [{ n: number }];
+      if (n >= d!.perUserLimit) throw new AppError('DISCOUNT_EXHAUSTED');
+      discount = discountOff(d!, subtotal);
+      discountRow = d!;
+    }
+    return {
+      ticket: t,
+      subtotal,
+      discount,
+      total: Math.max(0, subtotal - discount),
+      discountRow,
+      lines: [{ title: t.title, amount: t.amount }],
+      membershipId,
+    };
+  }
+
+  /** Price preview for the portal: the same arithmetic, without writing anything. */
+  async quote(eventId: string, ticketId: string | null, code: string | null) {
+    const me = this.me();
+    const e = await this.visibleEvent(eventId);
+    const { ok, membershipId } = await this.eligible(e, me.userId);
+    if (!ok) throw new AppError('EVENT_NOT_ELIGIBLE');
+    const q = await this.priceBasket(this.db.sys, e, me.userId, membershipId, ticketId, code);
+    return { subtotal: q.subtotal, discount: q.discount, total: q.total, code: q.discountRow?.code ?? null, lines: q.lines };
+  }
+
   /** EVT-05/07: register once (idempotent); capacity, waitlist and approval decide the status. */
-  async register(eventId: string, answers: unknown) {
+  async register(eventId: string, answers: unknown, ticketId: string | null = null, discountCode: string | null = null) {
     const me = this.me();
     const e = await this.visibleEvent(eventId);
     if (e.status !== 'registration_open' || (e.registrationDeadline && e.registrationDeadline < new Date())) throw new AppError('EVENT_REGISTRATION_CLOSED');
@@ -674,7 +980,9 @@ export class EventsService implements OnModuleInit {
       const [{ taken }] = (await tx.execute<{ taken: number }>(sql`select count(*)::int as taken from event_registrations where event_id = ${e.id} and status in ('registered', 'pending', 'approved', 'awaiting_payment')`)).rows as [{ taken: number }];
       const full = !!e.capacity && taken >= e.capacity;
       if (full && !e.waitlist) throw new AppError('EVENT_FULL');
-      const status: RegistrationStatus = full ? 'waitlisted' : e.feeAmount ? 'awaiting_payment' : e.requiresApproval ? 'pending' : 'registered';
+      // the price is settled inside the same lock, so a group's last seat cannot be sold twice
+      const basket = await this.priceBasket(tx, e, me.userId, membershipId, ticketId, discountCode);
+      const status: RegistrationStatus = full ? 'waitlisted' : basket.total > 0 ? 'awaiting_payment' : e.requiresApproval ? 'pending' : 'registered';
       const [r] = await tx
         .insert(eventRegistrations)
         .values({
@@ -686,9 +994,25 @@ export class EventsService implements OnModuleInit {
           status,
           answers: { ...values.public, ...values.internal },
           code: code(),
+          ticketId: basket.ticket?.id ?? null,
+          discountId: basket.discountRow?.id ?? null,
+          subtotal: basket.subtotal,
+          discount: basket.discount,
+          total: basket.total,
         })
         .returning();
-      const paymentId = status === 'awaiting_payment' ? await this.requestPayment(tx, e, r!.id, me.userId, membershipId) : null;
+      if (basket.ticket)
+        await tx.insert(registrationItems).values({
+          tenantId: e.tenantId,
+          registrationId: r!.id,
+          refType: 'ticket',
+          refId: basket.ticket.id,
+          title: basket.ticket.title,
+          unitAmount: basket.ticket.amount,
+          amount: basket.ticket.amount,
+        });
+      if (basket.discountRow) await tx.update(eventDiscounts).set({ usedCount: sql`${eventDiscounts.usedCount} + 1` }).where(eq(eventDiscounts.id, basket.discountRow.id));
+      const paymentId = status === 'awaiting_payment' ? await this.requestPayment(tx, e, r!.id, me.userId, membershipId, { ticketId: basket.ticket?.id ?? null, total: basket.total }) : null;
       if (status !== 'awaiting_payment') await this.outbox.emit('event.registered', { eventId: e.id, registrationId: r!.id, status }, `event.registered:${r!.id}`, e.tenantId, tx);
       return { id: r!.id, status: r!.status, code: r!.code, duplicate: false, paymentId };
     });

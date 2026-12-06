@@ -6,14 +6,15 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "@uni/shared/api";
-import { fmtDateTime, fmtNum, fmtRial } from "@uni/shared/format";
+import { fmtDateTime, fmtNum, fmtRial, toFaDigits } from "@uni/shared/format";
 import { REGISTRATION_STATUS, REVIEW_MODE } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormFields, type FormValues } from "@uni/shared/ui/form-fields";
 import { QueryView } from "@uni/shared/ui/states";
-import type { BuiltinPageSection, EventDetail, EventPageSection, RowLayout } from "@uni/shared/types";
+import type { BuiltinPageSection, EventDetail, EventPageSection, EventQuote, RowLayout } from "@uni/shared/types";
 import { About, Announcements, Band, Banner, Cta, Downloads, Framed, Links, Stats, Facts, fileUrl, FreeText, Hero, JumpLink, KeyDates, People, SECTION_CAP as CAP, SectionNav, Slider, Sponsors } from "@uni/shared/ui/conference";
+import { fromPrice, TicketPicker } from "@/components/events/ticket-picker";
 import { useSession, useTenantSlug } from "@/lib/tenant";
 
 /** Event detail and registration (EVT-03/04/05/07). */
@@ -31,6 +32,10 @@ export default function EventPage() {
     enabled: !session.isPending,
   });
   const [values, setValues] = useState<FormValues>({});
+  // EVT-10: the registration group, the discount code and the total the server worked out
+  const [ticketId, setTicketId] = useState<string | null>(null);
+  const [discountCode, setDiscountCode] = useState("");
+  const [quote, setQuote] = useState<EventQuote | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -41,7 +46,11 @@ export default function EventPage() {
     setError(null);
     setFieldErrors({});
     try {
-      const r = await api<{ paymentId: string | null; status: string }>(`/v1/events/${id}/registrations`, { method: "POST", tenant: slug, body: { answers: values } });
+      const r = await api<{ paymentId: string | null; status: string }>(`/v1/events/${id}/registrations`, {
+        method: "POST",
+        tenant: slug,
+        body: { answers: values, ticketId: ticketId ?? undefined, discountCode: quote?.code ?? undefined },
+      });
       if (r.status === "awaiting_payment" && r.paymentId) {
         router.push(`/${slug}/payments/${r.paymentId}`);
         return;
@@ -77,6 +86,10 @@ export default function EventPage() {
         const header = visible.find((sec) => sec.type === "header") as BuiltinPageSection | undefined;
         const coverInHero = !!header && !header.fileId && !!e.coverFileId;
         const heroImage = header?.fileId ? fileUrl(slug, e.id, header.fileId) : coverInHero ? `/api/proxy/v1/tenants/${slug}/events/${e.id}/cover` : null;
+        // EVT-10: with groups, the stub shows the cheapest open one; without them, the single fee
+        const price = e.tickets.length ? fromPrice(e.tickets) : e.feeAmount ? fmtRial(e.feeAmount) : null;
+        // what the button will charge: the quote when a group is picked, else the event's own fee
+        const payable = e.tickets.length ? (quote?.total ?? null) : e.feeAmount;
         // long lists are cut here and continue on the section's own page («نمایش همه»)
         const sectionHref = (sectionId: string) => `/${slug}/events/${e.id}/sections/${sectionId}`;
         const blocks: Record<string, (sec: EventPageSection) => ReactNode> = {
@@ -97,8 +110,9 @@ export default function EventPage() {
                 بلیت ثبت‌نام
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-white/85">{e.registration.open ? "باز" : "بسته"}</span>
               </h2>
-              <p className="mt-2 text-[2.6rem] leading-tight font-black tracking-tight tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
-              {!e.feeAmount && <p className="mt-1 text-sm text-white/65">شرکت در این رویداد هزینه‌ای ندارد</p>}
+              <p className="mt-2 text-[2.6rem] leading-tight font-black tracking-tight tabular">{price ?? "رایگان"}</p>
+              {!price && <p className="mt-1 text-sm text-white/65">شرکت در این رویداد هزینه‌ای ندارد</p>}
+              {e.tickets.length > 1 && <p className="mt-1 text-sm text-white/65">{toFaDigits(String(e.tickets.length))} گروه ثبت‌نام؛ گروه خود را پایین انتخاب کنید</p>}
               {e.capacity && (
                 <div className="mt-4">
                   <p className="flex justify-between text-xs text-white/75">
@@ -133,7 +147,7 @@ export default function EventPage() {
                   <>
                     <p className="text-sm leading-7 text-muted-foreground">جای شما نگه داشته شده است؛ ثبت‌نام پس از پرداخت هزینه قطعی می‌شود.</p>
                     <Link href={`/${slug}/payments/${e.mine.paymentId}`} className="inline-flex h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-on-primary">
-                      پرداخت {fmtRial(e.feeAmount)}
+                      پرداخت هزینه ثبت‌نام
                     </Link>
                   </>
                 )}
@@ -161,10 +175,13 @@ export default function EventPage() {
             ) : (
               <form onSubmit={register} noValidate className="flex flex-col gap-4">
                 {e.registration.full && <p role="status" className="rounded-2xl bg-warning-bg p-3 text-sm leading-7">ظرفیت تکمیل است؛ {e.waitlist ? "در فهرست انتظار قرار می‌گیرید." : "امکان ثبت‌نام نیست."}</p>}
+                {e.tickets.length > 0 && (
+                  <TicketPicker tickets={e.tickets} slug={slug} eventId={e.id} value={ticketId} onChange={setTicketId} code={discountCode} onCode={setDiscountCode} quote={quote} onQuote={setQuote} />
+                )}
                 {e.form.length > 0 && <FormFields fields={e.form} values={values} onChange={setValues} errors={fieldErrors} tenant={e.host?.slug ?? slug} showInternal={false} />}
                 {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-                <Button type="submit" loading={pending} disabled={e.registration.full && !e.waitlist}>
-                  {e.registration.full ? "ورود به فهرست انتظار" : e.feeAmount ? `ثبت‌نام و پرداخت ${fmtRial(e.feeAmount)}` : "ثبت‌نام"}
+                <Button type="submit" loading={pending} disabled={(e.registration.full && !e.waitlist) || (e.tickets.length > 0 && !ticketId)}>
+                  {e.registration.full ? "ورود به فهرست انتظار" : payable ? `ثبت‌نام و پرداخت ${fmtRial(payable)}` : e.tickets.length && !ticketId ? "گروه ثبت‌نام را انتخاب کنید" : "ثبت‌نام"}
                 </Button>
               </form>
             )}
@@ -268,7 +285,7 @@ export default function EventPage() {
                 {REGISTRATION_STATUS[e.mine.status].label}
               </span>
             ) : (
-              e.registration.open && <JumpLink href="#register">{header?.primaryLabel || (e.feeAmount ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد")}</JumpLink>
+              e.registration.open && <JumpLink href="#register">{header?.primaryLabel || (price ? "ثبت‌نام و پرداخت" : "ثبت‌نام در رویداد")}</JumpLink>
             )}
             {cfp?.open && (
               <a href="#call" className="inline-flex h-13 items-center gap-2 rounded-full px-6 font-semibold text-white ring-1 ring-white/25 backdrop-blur transition-colors hover:bg-white/10 hover:ring-gold-bright/60">
@@ -330,7 +347,7 @@ export default function EventPage() {
               <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-border/70 bg-background/90 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden">
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted-foreground">بلیت ثبت‌نام</p>
-                  <p className="font-black tabular">{e.feeAmount ? fmtRial(e.feeAmount) : "رایگان"}</p>
+                  <p className="font-black tabular">{price ?? "رایگان"}</p>
                 </div>
                 <a href="#register" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-on-primary">
                   {header?.primaryLabel || "ثبت‌نام"}
