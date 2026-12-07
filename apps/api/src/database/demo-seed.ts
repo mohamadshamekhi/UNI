@@ -2,7 +2,7 @@
 // Demo data for local development: a whole university («دانشگاه نمونه», slug `demo`) built through the
 // real API in-process, so every row passes the same validation and side effects as a real request.
 // Run: pnpm --filter @uni/api db:seed:demo   (accounts are listed in docs/guides/demo-data.md)
-// Refuses to run in production and when the `demo` tenant already exists.
+// Refuses to run in production and when the `demo` tenant already exists (rebuild: db:seed:demo:reset).
 
 Object.assign(process.env, {
   // OTP codes are read from memory instead of being sent; background workers stay quiet while seeding

@@ -7,7 +7,13 @@ pnpm --filter @uni/api db:seed      # یک بار: مدیر کل سامانه
 pnpm --filter @uni/api db:seed:demo
 ```
 
-برای ساخت نسخه‌ی دیگر: `DEMO_SLUG=demo2 pnpm --filter @uni/api db:seed:demo` (موبایل‌ها ثابت‌اند؛ پس فقط در پایگاه‌داده‌ی تازه).
+ساخت دوباره از صفر (حذف دانشگاه `demo`، کاربران نمونه با موبایل‌های 0912555xxxx، نشست‌ها، کدهای پیامکی و کلیدهای محدودیت در Redis؛ سپس ساخت دوباره):
+
+```bash
+pnpm --filter @uni/api db:seed:demo:reset
+```
+
+نیاز به `DATABASE_OWNER_URL` با دسترسی superuser دارد.
 
 - پرتال: `http://localhost:3100/demo`
 - پنل: `http://localhost:3200/t/demo`

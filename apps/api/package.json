@@ -10,6 +10,7 @@
     "db:migrate": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/database/migrate.js",
     "db:seed": "node --env-file-if-exists=.env dist/database/seed.js",
     "db:seed:demo": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/database/demo-seed.js",
+    "db:seed:demo:reset": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/database/demo-reset.js && node --env-file-if-exists=.env dist/database/demo-seed.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
