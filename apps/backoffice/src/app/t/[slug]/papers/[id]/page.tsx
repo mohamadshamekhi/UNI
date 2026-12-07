@@ -118,8 +118,8 @@ function Detail({ p }: { p: ManagerPaper }) {
                     <p className="text-sm font-semibold">دور {toFaDigits(String(v.round))}</p>
                     <AttachmentList
                       tenant={slug}
-                      items={[...(v.original ? [att(v.original, "o")] : []), ...(v.reviewCopy ? [att(v.reviewCopy, "c")] : []), ...(v.responseFile ? [att(v.responseFile, "r")] : [])]}
-                      labels={{ o: "نسخه اصلی نویسنده", c: "نسخه داوری (پاک‌سازی‌شده)", r: "پاسخ نویسنده" }}
+                      items={[...(v.original ? [att(v.original, "o")] : []), ...(v.reviewCopy ? [att(v.reviewCopy, "c")] : []), ...(v.responseFile ? [att(v.responseFile, "r")] : []), ...v.extras.flatMap((x) => (x.file ? [att(x.file, `x-${x.key}`)] : []))]}
+                      labels={{ o: "نسخه اصلی نویسنده", c: "نسخه داوری (پاک‌سازی‌شده)", r: "پاسخ نویسنده", ...Object.fromEntries(v.extras.map((x) => [`x-${x.key}`, x.label])) }}
                     />
                     {report.error ? (
                       <p className="flex items-start gap-2 rounded-xl bg-danger-bg px-3 py-2 text-xs text-danger">

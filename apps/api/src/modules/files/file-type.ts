@@ -57,6 +57,12 @@ export const UPLOAD_POLICIES = {
     maxBytes: 30 * MB,
     confidential: true,
   },
+  /** further files a track asks for with each paper (copyright form, cover letter, data sheet) */
+  paper_attachment: {
+    mimes: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'image/png', 'image/jpeg'],
+    maxBytes: 20 * MB,
+    confidential: true,
+  },
   /** reviewer attachment (annotated manuscript, report) */
   paper_review_attachment: {
     mimes: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/png', 'image/jpeg'],

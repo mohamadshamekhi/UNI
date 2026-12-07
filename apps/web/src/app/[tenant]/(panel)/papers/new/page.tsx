@@ -5,13 +5,14 @@ import { ArrowRight, CalendarDays, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
-import { api, errorMessage } from "@uni/shared/api";
+import { api, ApiError, errorMessage } from "@uni/shared/api";
 import { DEGREE, REVIEW_MODE } from "@uni/shared/labels";
 import { Button } from "@uni/shared/ui/button";
 import { Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { Loading, QueryView } from "@uni/shared/ui/states";
 import type { EventDetail, PaperTrack } from "@uni/shared/types";
 import { fmtDateTime } from "@uni/shared/format";
+import { ExtraFiles, type Uploaded } from "@/components/paper/extra-files";
 import { ManuscriptUpload } from "@/components/paper/manuscript-upload";
 import { useTenantSlug } from "@/lib/tenant";
 
@@ -41,6 +42,10 @@ function NewPaper() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const track = tracks.data?.find((t) => t.id === v.trackId);
+  // a conference paper follows the file rules of the call's track
+  const rules = eventId ? (call?.fileRules ?? null) : (track?.fileRules ?? null);
+  const [extras, setExtras] = useState<Record<string, Uploaded>>({});
+  const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,8 +54,10 @@ function NewPaper() {
     if (!v.title.trim()) err.title = "عنوان مقاله را بنویسید.";
     if (!v.degree) err.degree = "مقطع تحصیلی را انتخاب کنید.";
     if (!file) err.file = "فایل مقاله را بارگذاری کنید.";
+    const missing = Object.fromEntries((rules?.extras ?? []).filter((x) => x.required && !extras[x.key]).map((x) => [x.key, `«${x.label}» را بارگذاری کنید.`]));
     setErrors(err);
-    if (Object.keys(err).length) return;
+    setExtraErrors(missing);
+    if (Object.keys(err).length || Object.keys(missing).length) return;
     setPending(true);
     setError(null);
     try {
@@ -68,9 +75,11 @@ function NewPaper() {
           conflicts: v.conflictNote.trim() ? { note: v.conflictNote.trim() } : undefined,
         },
       });
-      await api(`/v1/papers/${p.id}/submit`, { method: "POST", tenant: slug, body: { manuscriptFileId: file!.id } });
+      await api(`/v1/papers/${p.id}/submit`, { method: "POST", tenant: slug, body: { manuscriptFileId: file!.id, extraFiles: Object.fromEntries(Object.entries(extras).map(([k, f]) => [k, f.id])) } });
       router.push(`/${slug}/papers/${p.id}?submitted=1`);
     } catch (e2) {
+      const field = e2 instanceof ApiError && typeof e2.details?.field === "string" ? e2.details.field : "";
+      if (field.startsWith("extraFiles.")) setExtraErrors({ [field.slice(11)]: errorMessage(e2) });
       setError(errorMessage(e2));
       setPending(false);
     }
@@ -105,7 +114,7 @@ function NewPaper() {
               )}
               {!eventId && <Field label="روند ارسال" required error={errors.trackId} hint={track ? `داوری ${REVIEW_MODE[track.reviewMode].label}: ${REVIEW_MODE[track.reviewMode].hint}` : undefined}>
                 {(p) => (
-                  <Select {...p} value={v.trackId} onChange={(e) => setV({ ...v, trackId: e.target.value })}>
+                  <Select {...p} value={v.trackId} onChange={(e) => { setV({ ...v, trackId: e.target.value }); setExtras({}); setExtraErrors({}); }}>
                     <option value="">انتخاب کنید</option>
                     {list.map((t) => (
                       <option key={t.id} value={t.id}>{t.nameFa}</option>
@@ -162,9 +171,10 @@ function NewPaper() {
               </Field>
 
               <div data-guide="paper-file">
-                <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={track?.reviewMode === "double_blind"} />
+                <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={(eventId ? call?.reviewMode : track?.reviewMode) === "double_blind"} rules={rules} />
               </div>
               {errors.file && <p role="alert" className="-mt-3 text-xs text-danger">{errors.file}</p>}
+              <ExtraFiles tenant={slug} rules={rules?.extras ?? []} value={extras} onChange={setExtras} errors={extraErrors} />
               {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
               <Button type="submit" size="lg" loading={pending} data-guide="paper-submit">ارسال مقاله</Button>
             </form>

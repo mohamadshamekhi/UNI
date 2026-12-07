@@ -511,9 +511,25 @@ export const paperTracks = pgTable('paper_tracks', {
   reviewerDays: integer('reviewer_days').notNull().default(14),
   minReviewers: integer('min_reviewers').notNull().default(2),
   reviewerDownload: boolean('reviewer_download').notNull().default(true),
+  fileRules: jsonb('file_rules').$type<PaperFileRules>().notNull().default({ formats: ['pdf', 'docx'], maxMb: null, extras: [] }),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
+
+export type PaperFileFormat = 'pdf' | 'docx' | 'xlsx' | 'image';
+export interface PaperExtraFile {
+  key: string;
+  label: string;
+  hint?: string | null;
+  formats: PaperFileFormat[];
+  required: boolean;
+}
+/** What a paper of the track is sent with: the manuscript's formats and size, and further files. */
+export interface PaperFileRules {
+  formats: ('pdf' | 'docx')[];
+  maxMb: number | null;
+  extras: PaperExtraFile[];
+}
 
 export interface CoAuthor {
   fullName: string;
@@ -566,6 +582,7 @@ export const paperVersions = pgTable('paper_versions', {
   scrubReport: jsonb('scrub_report').$type<Record<string, unknown>>().notNull().default({}),
   responseLetter: text('response_letter'),
   responseFileId: uuid('response_file_id'),
+  extraFiles: jsonb('extra_files').$type<Record<string, string>>().notNull().default({}),
   createdAt: createdAt(),
 });
 

@@ -27,6 +27,7 @@ import {
   type RegistrationItemRef,
   type RegistrationRule,
   type RegistrationStatus,
+  type PaperFileRules,
 } from '../../database/schema.js';
 import { AclService } from '../acl/acl.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -918,14 +919,14 @@ export class EventsService implements OnModuleInit {
    */
   private async callInfo(e: EventRow, userId: string | null) {
     if (!e.paperTrackId) return null;
-    const [track] = (await this.db.sys.execute<{ name_fa: string; review_mode: string }>(sql`select name_fa, review_mode from paper_tracks where id = ${e.paperTrackId}`)).rows;
+    const [track] = (await this.db.sys.execute<{ name_fa: string; review_mode: string; file_rules: PaperFileRules }>(sql`select name_fa, review_mode, file_rules from paper_tracks where id = ${e.paperTrackId}`)).rows;
     if (e.paperCallStatus !== 'approved') return null;
     const open = ['published', 'registration_open', 'registration_closed'].includes(e.status) && (!e.paperDeadline || e.paperDeadline > new Date());
     const sameTenant = requestContext.get().tenant!.id === e.tenantId;
     const openToAll = !!e.paperRule?.anyone;
     const check = userId && sameTenant && !openToAll ? await this.eligible({ ...e, registrationRule: e.paperRule ?? { members: true } }, userId) : null;
     const eligible = openToAll ? !!userId && sameTenant : !!check?.ok && !!check.membershipId;
-    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, eligible, ownMembersOnly: !sameTenant && !openToAll, openToAll, flow: e.paperFlow };
+    return { open, deadline: e.paperDeadline, trackName: track?.name_fa ?? '', reviewMode: track?.review_mode ?? null, fileRules: track?.file_rules ?? null, eligible, ownMembersOnly: !sameTenant && !openToAll, openToAll, flow: e.paperFlow };
   }
 
   /** EVT-03: may this signed-in user register? Evaluated against the organising tenant. */

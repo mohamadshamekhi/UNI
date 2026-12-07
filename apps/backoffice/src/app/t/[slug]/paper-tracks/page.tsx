@@ -5,7 +5,7 @@ import { Pencil, Plus, Route } from "lucide-react";
 import { useState } from "react";
 import { api } from "@uni/shared/api";
 import { toFaDigits } from "@uni/shared/format";
-import { REVIEW_MODE } from "@uni/shared/labels";
+import { formatsLabel, REVIEW_MODE } from "@uni/shared/labels";
 import { Badge } from "@uni/shared/ui/badge";
 import { Button } from "@uni/shared/ui/button";
 import { FormDialog } from "@uni/shared/ui/dialog";
@@ -14,9 +14,10 @@ import { PageHeader } from "@uni/shared/ui/layout";
 import { EmptyState, QueryView } from "@uni/shared/ui/states";
 import { useToast } from "@uni/shared/ui/toast";
 import type { PaperTrack, ReviewMode } from "@uni/shared/types";
+import { DEFAULT_FILE_RULES, FileRulesEditor } from "@/components/papers/file-rules-editor";
 import { useSlug } from "@/lib/hooks";
 
-const EMPTY = { nameFa: "", description: "", reviewMode: "double_blind" as ReviewMode, maxRounds: 3, reviewerDays: 14, minReviewers: 2, reviewerDownload: true, active: true };
+const EMPTY = { nameFa: "", description: "", reviewMode: "double_blind" as ReviewMode, maxRounds: 3, reviewerDays: 14, minReviewers: 2, reviewerDownload: true, active: true, fileRules: DEFAULT_FILE_RULES };
 
 /** Submission tracks (PAP-09): the review mode is copied into each paper and locked at submission. */
 export default function PaperTracksPage() {
@@ -51,6 +52,11 @@ export default function PaperTracksPage() {
                 <p className="text-sm">
                   داوری <span className="font-semibold">{REVIEW_MODE[t.reviewMode].label}</span> · حداکثر {toFaDigits(String(t.maxRounds))} دور · مهلت داور {toFaDigits(String(t.reviewerDays))} روز
                 </p>
+                <p className="text-sm text-muted-foreground">
+                  فایل مقاله: {formatsLabel(t.fileRules.formats)}
+                  {t.fileRules.maxMb ? ` تا ${toFaDigits(String(t.fileRules.maxMb))} مگابایت` : ""}
+                  {t.fileRules.extras.length > 0 && ` · فایل‌های همراه: ${t.fileRules.extras.map((x) => x.label + (x.required ? "" : " (اختیاری)")).join("، ")}`}
+                </p>
                 <Button size="sm" variant="secondary" className="self-start" onClick={() => setEditing(t)}>
                   <Pencil aria-hidden className="size-4" />
                   ویرایش
@@ -83,7 +89,10 @@ function TrackDialog({ target, onClose }: { target: PaperTrack | "new" | null; o
       title={target === "new" ? "روند جدید" : "ویرایش روند"}
       submitLabel="ذخیره"
       onSubmit={async () => {
-        const body = { ...v, description: v.description.trim() || undefined };
+        if (v.fileRules.extras.some((x) => !x.label.trim())) throw new Error("عنوان همه فایل‌های همراه را بنویسید.");
+        // only the editable fields: the API refuses unknown ones (id, tenantId, createdAt)
+        const { nameFa, reviewMode, maxRounds, reviewerDays, minReviewers, reviewerDownload, active, fileRules } = v;
+        const body = { nameFa, reviewMode, maxRounds, reviewerDays, minReviewers, reviewerDownload, active, fileRules, description: v.description.trim() || undefined };
         if (target === "new") {
           const { active: _a, ...create } = body;
           await api("/v1/admin/paper-tracks", { method: "POST", tenant: slug, body: create });
@@ -113,6 +122,7 @@ function TrackDialog({ target, onClose }: { target: PaperTrack | "new" | null; o
         <Field label="حداقل داور">{(p) => <Input {...p} type="number" dir="ltr" min={1} max={10} value={v.minReviewers} onChange={(e) => num("minReviewers", e.target.value)} />}</Field>
       </div>
       <Checkbox label="داوران بتوانند فایل مقاله را دریافت کنند" checked={v.reviewerDownload} onChange={(e) => setV({ ...v, reviewerDownload: e.target.checked })} />
+      <FileRulesEditor value={v.fileRules} onChange={(fileRules) => setV({ ...v, fileRules })} />
       {target !== "new" && <Checkbox label="فعال (پذیرش مقاله جدید)" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />}
     </FormDialog>
   );

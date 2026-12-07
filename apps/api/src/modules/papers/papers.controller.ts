@@ -71,6 +71,8 @@ class PaperPatch {
 
 class SubmitBody {
   @IsUUID() manuscriptFileId: string;
+  /** the track's further files, by rule key (validated against the track's file rules) */
+  @IsOptional() @IsObject() extraFiles?: Record<string, string>;
 }
 
 class RevisionBody extends SubmitBody {
@@ -135,6 +137,7 @@ class TrackBody {
   @IsOptional() @IsInt() @Min(1) @Max(120) reviewerDays?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10) minReviewers?: number;
   @IsOptional() @IsBoolean() reviewerDownload?: boolean;
+  @IsOptional() @IsObject() fileRules?: Record<string, unknown>;
 }
 
 class TrackPatch {
@@ -146,6 +149,7 @@ class TrackPatch {
   @IsOptional() @IsInt() @Min(1) @Max(10) minReviewers?: number;
   @IsOptional() @IsBoolean() reviewerDownload?: boolean;
   @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsObject() fileRules?: Record<string, unknown>;
 }
 
 class AdminListQuery extends PageQuery {
@@ -209,7 +213,7 @@ export class PapersController {
   @Post('papers/:id/submit')
   @HttpCode(200)
   async submit(@Param('id', ParseUUIDPipe) id: string, @Body() body: SubmitBody) {
-    await this.papers.submit(id, body.manuscriptFileId);
+    await this.papers.submit(id, body.manuscriptFileId, body.extraFiles);
     return this.views.author(id);
   }
 

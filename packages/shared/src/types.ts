@@ -363,8 +363,25 @@ export interface PaperTrack {
   reviewerDays: number;
   minReviewers: number;
   reviewerDownload: boolean;
+  fileRules: PaperFileRules;
   active: boolean;
 }
+
+export type PaperFileFormat = "pdf" | "docx" | "xlsx" | "image";
+export interface PaperExtraFile {
+  key: string;
+  label: string;
+  hint?: string | null;
+  formats: PaperFileFormat[];
+  required: boolean;
+}
+/** What a paper of a track is sent with: the manuscript's formats and size, and further files. */
+export interface PaperFileRules {
+  formats: ("pdf" | "docx")[];
+  maxMb: number | null;
+  extras: PaperExtraFile[];
+}
+export type PaperExtraRef = { key: string; label: string; file: FileRef | null };
 
 export interface FileRef {
   id: string;
@@ -401,7 +418,8 @@ export interface AuthorPaper extends PaperBase {
   submittedAt: string | null;
   canWithdraw: boolean;
   canRevise: boolean;
-  versions: { round: number; file: FileRef | null; responseLetter: string | null; responseFile: FileRef | null; createdAt: string | null }[];
+  fileRules: PaperFileRules;
+  versions: { round: number; file: FileRef | null; extras: PaperExtraRef[]; responseLetter: string | null; responseFile: FileRef | null; createdAt: string | null }[];
   reviews: { round: number; reviewer: string; commentsToAuthor: string | null }[];
   history: { type: string; round: number; date: string | null; note: string | null; data: Record<string, unknown> }[];
 }
@@ -461,10 +479,10 @@ export interface ManagerReview {
 export interface ManagerPaper extends PaperBase {
   view: "manager";
   submittedAt: string | null;
-  track: { maxRounds: number; minReviewers: number; reviewerDays: number };
+  track: { maxRounds: number; minReviewers: number; reviewerDays: number; fileRules: PaperFileRules };
   author: { membershipId: string; fullName: string | null; memberNo: string | null };
   manager: { membershipId: string; fullName: string | null } | null;
-  versions: { round: number; original: FileRef | null; reviewCopy: FileRef | null; scrubReport: Record<string, unknown>; responseLetter: string | null; responseFile: FileRef | null; createdAt: string }[];
+  versions: { round: number; original: FileRef | null; reviewCopy: FileRef | null; extras: PaperExtraRef[]; scrubReport: Record<string, unknown>; responseLetter: string | null; responseFile: FileRef | null; createdAt: string }[];
   reviews: ManagerReview[];
   history: { type: string; round: number; occurredAt: string; audience: string; actorName: string | null; note: string | null; data: Record<string, unknown> }[];
 }
@@ -576,6 +594,7 @@ export interface CallForPapers {
   deadline: string | null;
   trackName: string;
   reviewMode: ReviewMode | null;
+  fileRules: PaperFileRules | null;
   eligible: boolean;
   /** papers stay with the organising university: guests from other universities cannot submit */
   ownMembersOnly: boolean;

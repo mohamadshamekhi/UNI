@@ -15,6 +15,7 @@ import {
   paperReviews,
   paperVersions,
   type CoAuthor,
+  type PaperFileRules,
   type ConferenceStage,
   type PaperFlow,
   type Presentation,
@@ -27,6 +28,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { checkExtra, checkManuscript, parseFileRules, resolveExtras } from './file-rules.js';
 import { scrubManuscript } from './scrub.js';
 
 export type PaperRow = typeof papers.$inferSelect;
@@ -164,18 +166,22 @@ export class PapersService implements OnModuleInit {
     return this.db.run((tx) => tx.select().from(paperTracks).where(all ? undefined : eq(paperTracks.active, true)).orderBy(asc(paperTracks.nameFa)));
   }
 
-  async createTrack(input: { nameFa: string; description?: string; reviewMode: ReviewMode; maxRounds?: number; reviewerDays?: number; minReviewers?: number; reviewerDownload?: boolean }) {
+  async createTrack(input: { nameFa: string; description?: string; reviewMode: ReviewMode; maxRounds?: number; reviewerDays?: number; minReviewers?: number; reviewerDownload?: boolean; fileRules?: unknown }) {
     await this.assertPerm('paper.screen');
     const tenantId = requestContext.get().tenant!.id;
-    const [t] = await this.db.run((tx) => tx.insert(paperTracks).values({ tenantId, ...input }).returning());
+    const { fileRules, ...rest } = input;
+    const values = { tenantId, ...rest, ...(fileRules !== undefined ? { fileRules: parseFileRules(fileRules) } : {}) };
+    const [t] = await this.db.run((tx) => tx.insert(paperTracks).values(values).returning());
     await this.audit.record({ action: 'paper.track.created', targetType: 'paper_track', targetId: t!.id, after: input });
     return t!;
   }
 
-  async updateTrack(id: string, input: Partial<{ nameFa: string; description: string; reviewMode: ReviewMode; maxRounds: number; reviewerDays: number; minReviewers: number; reviewerDownload: boolean; active: boolean }>) {
+  async updateTrack(id: string, input: Partial<{ nameFa: string; description: string; reviewMode: ReviewMode; maxRounds: number; reviewerDays: number; minReviewers: number; reviewerDownload: boolean; active: boolean; fileRules: unknown }>) {
     await this.assertPerm('paper.screen');
-    // review mode changes only affect papers submitted later: each paper keeps the mode it was submitted with (PAP-09)
-    const [t] = await this.db.run((tx) => tx.update(paperTracks).set(input).where(eq(paperTracks.id, id)).returning());
+    const { fileRules, ...rest } = input;
+    const patch = { ...rest, ...(fileRules !== undefined ? { fileRules: parseFileRules(fileRules) } : {}) };
+    // review mode and file rules only affect papers submitted later: sent versions keep what they were sent with (PAP-09)
+    const [t] = await this.db.run((tx) => tx.update(paperTracks).set(patch).where(eq(paperTracks.id, id)).returning());
     if (!t) throw new AppError('NOT_FOUND');
     await this.audit.record({ action: 'paper.track.updated', targetType: 'paper_track', targetId: id, after: input });
     return t;
@@ -313,7 +319,7 @@ export class PapersService implements OnModuleInit {
   }
 
   /** PAP-01: submit with the manuscript; tracking code issued; review mode locked (PAP-09). */
-  async submit(paperId: string, manuscriptFileId: string) {
+  async submit(paperId: string, manuscriptFileId: string, extraFiles?: Record<string, string>) {
     const me = this.me();
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
@@ -333,7 +339,7 @@ export class PapersService implements OnModuleInit {
         .set({ status: skipScreening ? 'under_review' : 'submitted', round: 1, reviewMode: track.reviewMode, trackingCode, submittedAt: now, updatedAt: now })
         .where(eq(papers.id, p.id))
         .returning();
-      await this.addVersion(tx, u!, 1, manuscriptFileId, me.userId);
+      await this.addVersion(tx, u!, 1, manuscriptFileId, me.userId, track.fileRules, extraFiles);
       await this.event(tx, u!, 'submitted', 'all', { data: { trackingCode } });
       if (skipScreening) await this.event(tx, u!, 'screen.send_to_review', 'all', { note: 'بررسی اولیه در این همایش انجام نمی‌شود.' });
       await this.outbox.emit('paper.submitted', { paperId: p.id }, `paper.submitted:${p.id}`);
@@ -342,9 +348,25 @@ export class PapersService implements OnModuleInit {
   }
 
   /** Links the author's upload and stores a scrubbed review copy next to it (PAP-10). */
-  private async addVersion(tx: Executor, p: PaperRow, round: number, fileId: string, userId: string, response?: { letter?: string; fileId?: string }) {
+  private async addVersion(
+    tx: Executor,
+    p: PaperRow,
+    round: number,
+    fileId: string,
+    userId: string,
+    rules: PaperFileRules,
+    sentExtras?: Record<string, string>,
+    response?: { letter?: string; fileId?: string },
+  ) {
     const [original] = await this.files.link([fileId], 'paper', p.id, { userId });
-    if (original!.purpose !== 'paper_manuscript') throw new AppError('VALIDATION_FAILED', { field: 'manuscriptFileId' });
+    checkManuscript(rules, original!);
+    // the track's further files: what is sent now, else (on a revision) what the last version had
+    const [prev] = round > 1 ? await tx.select().from(paperVersions).where(and(eq(paperVersions.paperId, p.id), eq(paperVersions.round, round - 1))).limit(1) : [];
+    const extraFiles = resolveExtras(rules, sentExtras, prev?.extraFiles);
+    for (const [key, id] of Object.entries(sentExtras ?? {})) {
+      const [f] = await this.files.link([id], 'paper', p.id, { userId });
+      checkExtra(rules, key, f!);
+    }
     let reviewFileId: string | null = null;
     let report: Record<string, unknown> = {};
     try {
@@ -368,11 +390,12 @@ export class PapersService implements OnModuleInit {
       scrubReport: report,
       responseLetter: response?.letter?.trim() || null,
       responseFileId: response?.fileId ?? null,
+      extraFiles,
     });
   }
 
   /** PAP-07: a revised version with the response to reviewers starts the next round. */
-  async submitRevision(paperId: string, input: { manuscriptFileId: string; responseLetter?: string; responseFileId?: string }) {
+  async submitRevision(paperId: string, input: { manuscriptFileId: string; responseLetter?: string; responseFileId?: string; extraFiles?: Record<string, string> }) {
     const me = this.me();
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
@@ -380,7 +403,8 @@ export class PapersService implements OnModuleInit {
       await this.lock(tx, p, ['revision_requested']);
       const round = p.round + 1;
       const [u] = await tx.update(papers).set({ status: 'revised', round, revisionDueAt: null, updatedAt: new Date() }).where(eq(papers.id, p.id)).returning();
-      await this.addVersion(tx, u!, round, input.manuscriptFileId, me.userId, { letter: input.responseLetter, fileId: input.responseFileId });
+      const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
+      await this.addVersion(tx, u!, round, input.manuscriptFileId, me.userId, track!.fileRules, input.extraFiles, { letter: input.responseLetter, fileId: input.responseFileId });
       await this.event(tx, u!, 'revised', 'all');
       await this.outbox.emit('paper.revised', { paperId: p.id }, `paper.revised:${p.id}:${round}`);
       return u!;
@@ -679,7 +703,8 @@ export class PapersService implements OnModuleInit {
       if (p.authorMembershipId !== me.membershipId) throw new AppError('NOT_FOUND');
       if (p.conferenceStage !== 'awaiting_final') throw new AppError('INVALID_STATE_TRANSITION');
       const [f] = await this.files.link([fileId], 'paper', p.id, { userId: me.userId });
-      if (f!.purpose !== 'paper_manuscript') throw new AppError('VALIDATION_FAILED', { field: 'fileId' });
+      const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
+      checkManuscript(track!.fileRules, f!, 'fileId');
       const [u] = await tx.update(papers).set({ finalFileId: fileId, finalSubmittedAt: new Date(), updatedAt: new Date() }).where(eq(papers.id, p.id)).returning();
       await this.event(tx, u!, 'conference.final_submitted', 'all');
       return this.advanceConference(tx, u!);

@@ -15,6 +15,7 @@ import { Field, Textarea } from "@uni/shared/ui/field";
 import { QueryView } from "@uni/shared/ui/states";
 import type { AuthorPaper, CaseAttachment } from "@uni/shared/types";
 import { ConferenceSteps } from "@/components/paper/conference-steps";
+import { ExtraFiles, type Uploaded } from "@/components/paper/extra-files";
 import { ManuscriptUpload } from "@/components/paper/manuscript-upload";
 import { HERO_PILL } from "@/components/site/hero-pill";
 import { HeroBackdrop } from "@/components/site/sections";
@@ -118,8 +119,15 @@ function PaperInner() {
                   items={p.versions.flatMap((v) => [
                     ...(v.file ? [asAttachment(v.file, `v${v.round}`)] : []),
                     ...(v.responseFile ? [asAttachment(v.responseFile, `r${v.round}`)] : []),
+                    ...v.extras.flatMap((x) => (x.file ? [asAttachment(x.file, `x${v.round}-${x.key}`)] : [])),
                   ])}
-                  labels={Object.fromEntries(p.versions.flatMap((v) => [[`v${v.round}`, `نسخه دور ${toFaDigits(String(v.round))}`], [`r${v.round}`, `پاسخ به داوران — دور ${toFaDigits(String(v.round))}`]]))}
+                  labels={Object.fromEntries(
+                    p.versions.flatMap((v) => [
+                      [`v${v.round}`, `نسخه دور ${toFaDigits(String(v.round))}`],
+                      [`r${v.round}`, `پاسخ به داوران — دور ${toFaDigits(String(v.round))}`],
+                      ...v.extras.map((x) => [`x${v.round}-${x.key}`, `${x.label} — دور ${toFaDigits(String(v.round))}`]),
+                    ]),
+                  )}
                 />
               </section>
 
@@ -167,15 +175,27 @@ function Revision({ p, onDone }: { p: AuthorPaper; onDone: () => void }) {
   const slug = useTenantSlug();
   const [file, setFile] = useState<{ id: string; name: string; size: number } | null>(null);
   const [letter, setLetter] = useState("");
+  const [extras, setExtras] = useState<Record<string, Uploaded>>({});
+  const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // files of the last version stay unless a new one is chosen
+  const kept = Object.fromEntries((p.versions.at(-1)?.extras ?? []).map((x) => [x.key, x.file?.originalName ?? ""]));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!file) return setError("نسخه اصلاح‌شده را بارگذاری کنید.");
+    const missing = Object.fromEntries(p.fileRules.extras.filter((x) => x.required && !extras[x.key] && !kept[x.key]).map((x) => [x.key, `«${x.label}» را بارگذاری کنید.`]));
+    setExtraErrors(missing);
+    if (Object.keys(missing).length) return;
     setPending(true);
     setError(null);
     try {
-      await api(`/v1/papers/${p.id}/revision`, { method: "POST", tenant: slug, body: { manuscriptFileId: file.id, responseLetter: letter.trim() || undefined } });
+      await api(`/v1/papers/${p.id}/revision`, { method: "POST", tenant: slug, body: {
+          manuscriptFileId: file.id,
+          responseLetter: letter.trim() || undefined,
+          extraFiles: Object.fromEntries(Object.entries(extras).map(([k, f]) => [k, f.id])),
+        },
+      });
       onDone();
     } catch (err) {
       setError(errorMessage(err));
@@ -191,7 +211,8 @@ function Revision({ p, onDone }: { p: AuthorPaper; onDone: () => void }) {
         ارسال نسخه اصلاح‌شده
       </h2>
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-        <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={p.reviewMode === "double_blind"} label="نسخه اصلاح‌شده" />
+        <ManuscriptUpload tenant={slug} value={file} onChange={setFile} blind={p.reviewMode === "double_blind"} label="نسخه اصلاح‌شده" rules={p.fileRules} />
+        <ExtraFiles tenant={slug} rules={p.fileRules.extras} value={extras} onChange={setExtras} errors={extraErrors} kept={kept} />
         <Field label="پاسخ به نظر داوران" hint="برای هر نظر توضیح دهید چه تغییری داده‌اید.">
           {(f) => <Textarea {...f} className="min-h-40" value={letter} maxLength={10000} onChange={(e) => setLetter(e.target.value)} />}
         </Field>

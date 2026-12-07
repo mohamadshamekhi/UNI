@@ -1,4 +1,4 @@
-import type { PaymentStatus, EventStatus, EventVisibility, NewsStatus, RegistrationStatus, ChannelPolicy, ChannelRole, CaseStatusCategory, PaperStatus, Recommendation, ReviewMode, ReviewStatus, ThesisStatus, MembershipKind, MembershipStatus, ScopeType, TenantStatus } from "./types";
+import type { PaymentStatus, EventStatus, EventVisibility, NewsStatus, RegistrationStatus, ChannelPolicy, ChannelRole, CaseStatusCategory, PaperStatus, Recommendation, PaperFileFormat, ReviewMode, ReviewStatus, ThesisStatus, MembershipKind, MembershipStatus, ScopeType, TenantStatus } from "./types";
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -279,3 +279,12 @@ export const CONFERENCE_STAGE: Record<string, { label: string; tone: Tone }> = {
   awaiting_payment: { label: "در انتظار پرداخت هزینه", tone: "warning" },
   confirmed: { label: "قطعی در همایش", tone: "success" },
 };
+
+/** File formats a paper track may ask for (phase 6), with what the file picker accepts. */
+export const PAPER_FILE_FORMAT: Record<PaperFileFormat, { label: string; accept: string }> = {
+  pdf: { label: "PDF", accept: "application/pdf,.pdf" },
+  docx: { label: "Word", accept: ".docx" },
+  xlsx: { label: "Excel", accept: ".xlsx" },
+  image: { label: "تصویر", accept: "image/png,image/jpeg" },
+};
+export const formatsLabel = (formats: PaperFileFormat[]) => formats.map((f) => PAPER_FILE_FORMAT[f].label).join("، ");

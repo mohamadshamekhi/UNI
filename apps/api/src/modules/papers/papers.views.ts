@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { requestContext } from '../../common/context/request-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { DbService, type Executor } from '../../database/db.service.js';
-import { fileObjects, memberships, paperEvents, paperGuests, paperReviews, papers, paperTracks, paperVersions, tenants, users } from '../../database/schema.js';
+import { fileObjects, memberships, paperEvents, paperGuests, paperReviews, papers, paperTracks, paperVersions, tenants, users, type PaperFileRules } from '../../database/schema.js';
 import { localDay } from '../workflow/calendar.js';
 import { FINAL, PapersService, type PaperRow, type ReviewRow } from './papers.service.js';
 
@@ -50,7 +50,7 @@ export class PaperViews {
       if (p.authorMembershipId !== me) throw new AppError('NOT_FOUND');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const versions = await tx.select().from(paperVersions).where(eq(paperVersions.paperId, p.id)).orderBy(asc(paperVersions.round));
-      const fm = await this.files(tx, versions.flatMap((v) => [v.originalFileId, v.responseFileId]));
+      const fm = await this.files(tx, versions.flatMap((v) => [v.originalFileId, v.responseFileId, ...Object.values(v.extraFiles)]));
       // reviews become visible once the manager has decided on their round
       const decidedRound = p.status === 'revision_requested' || FINAL.includes(p.status) ? p.round : p.round - 1;
       const reviews = await tx
@@ -75,9 +75,11 @@ export class PaperViews {
         conflicts: p.conflicts,
         canWithdraw: !FINAL.includes(p.status),
         canRevise: p.status === 'revision_requested',
+        fileRules: track!.fileRules,
         versions: versions.map((v) => ({
           round: v.round,
           file: fm.get(v.originalFileId) ?? null,
+          extras: extrasOf(v.extraFiles, track!.fileRules, fm),
           responseLetter: v.responseLetter,
           responseFile: v.responseFileId ? (fm.get(v.responseFileId) ?? null) : null,
           createdAt: day(v.createdAt, tz),
@@ -200,7 +202,7 @@ export class PaperViews {
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const versions = await tx.select().from(paperVersions).where(eq(paperVersions.paperId, p.id)).orderBy(asc(paperVersions.round));
       const reviews = await tx.select().from(paperReviews).where(eq(paperReviews.paperId, p.id)).orderBy(asc(paperReviews.round), asc(paperReviews.aliasNo));
-      const fm = await this.files(tx, [...versions.flatMap((v) => [v.originalFileId, v.reviewFileId, v.responseFileId]), ...reviews.map((r) => r.attachmentFileId)]);
+      const fm = await this.files(tx, [...versions.flatMap((v) => [v.originalFileId, v.reviewFileId, v.responseFileId, ...Object.values(v.extraFiles)]), ...reviews.map((r) => r.attachmentFileId)]);
       const names = await this.names(tx, [p.authorMembershipId, p.managerMembershipId, ...reviews.map((r) => r.reviewerMembershipId)]);
       const guests = await tx.select().from(paperGuests).where(inArray(paperGuests.id, reviews.map((r) => r.guestId).filter((x): x is string => !!x).concat('00000000-0000-0000-0000-000000000000')));
       const [author] = await tx.select({ memberNo: memberships.memberNo }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.id, p.authorMembershipId));
@@ -216,7 +218,7 @@ export class PaperViews {
         submittedAt: p.submittedAt,
         trackName: track!.nameFa,
         conference: await this.conference(tx, p),
-        track: { maxRounds: track!.maxRounds, minReviewers: track!.minReviewers, reviewerDays: track!.reviewerDays },
+        track: { maxRounds: track!.maxRounds, minReviewers: track!.minReviewers, reviewerDays: track!.reviewerDays, fileRules: track!.fileRules },
         author: { membershipId: p.authorMembershipId, fullName: names.get(p.authorMembershipId) ?? null, memberNo: author?.memberNo ?? null },
         manager: p.managerMembershipId ? { membershipId: p.managerMembershipId, fullName: names.get(p.managerMembershipId) ?? null } : null,
         coAuthors: p.coAuthors,
@@ -225,6 +227,7 @@ export class PaperViews {
           round: v.round,
           original: fm.get(v.originalFileId) ?? null,
           reviewCopy: v.reviewFileId ? (fm.get(v.reviewFileId) ?? null) : null,
+          extras: extrasOf(v.extraFiles, track!.fileRules, fm),
           scrubReport: v.scrubReport,
           responseLetter: v.responseLetter,
           responseFile: v.responseFileId ? (fm.get(v.responseFileId) ?? null) : null,
@@ -280,3 +283,10 @@ export class PaperViews {
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+
+/** A version's further files with the labels of the track's rules (a removed rule keeps its key as label). */
+function extrasOf<F>(files: Record<string, string>, rules: PaperFileRules, fm: Map<string, F>) {
+  return Object.entries(files)
+    .map(([key, id]) => ({ key, label: rules.extras.find((x) => x.key === key)?.label ?? key, file: fm.get(id) ?? null }))
+    .filter((x) => x.file);
+}
