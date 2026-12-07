@@ -24,6 +24,16 @@ interface Fee {
   version: number;
 }
 
+/**
+ * Tariffs an event creates for itself (`ticket:<id>`, `event:<id>`, `paper:<event id>`): their price is set
+ * on the event page, which keeps the shown price and the charged one equal, so they are not edited here.
+ */
+const EVENT_TARIFF: Record<string, string> = { ticket: "بلیت رویداد", event: "ثبت‌نام رویداد", paper: "هزینه مقاله همایش" };
+const eventTariff = (key: string) => {
+  const [kind, id] = key.split(":");
+  return id ? (EVENT_TARIFF[kind!] ?? null) : null;
+};
+
 interface GatewayView {
   adapters: { key: string; label: string }[];
   config: { adapter: string; merchantId: string | null; hasSecret: boolean; active: boolean; updatedAt: string } | null;
@@ -70,7 +80,9 @@ export default function FeesPage() {
               <tbody>
                 {list.map((f) => (
                   <tr key={f.id} className={current.get(f.serviceKey) === f.id ? "" : "text-muted-foreground"}>
-                    <Td><span dir="ltr" className="font-mono">{f.serviceKey}</span></Td>
+                    <Td>
+                      {eventTariff(f.serviceKey) ? <Badge tone="info">{eventTariff(f.serviceKey)}</Badge> : <span dir="ltr" className="font-mono">{f.serviceKey}</span>}
+                    </Td>
                     <Td>{f.title}</Td>
                     <Td className="whitespace-nowrap font-semibold">{fmtRial(f.amount)}</Td>
                     <Td>
@@ -78,7 +90,8 @@ export default function FeesPage() {
                     </Td>
                     <Td className="whitespace-nowrap">{fmtDateTime(f.effectiveFrom)}</Td>
                     <Td>
-                      {current.get(f.serviceKey) === f.id && (
+                      {current.get(f.serviceKey) === f.id && eventTariff(f.serviceKey) && <span className="text-xs text-muted-foreground">از صفحه رویداد</span>}
+                      {current.get(f.serviceKey) === f.id && !eventTariff(f.serviceKey) && (
                         <Button size="sm" variant="secondary" onClick={() => setEditing({ serviceKey: f.serviceKey, title: f.title, amount: f.amount })}>
                           تغییر مبلغ
                         </Button>
