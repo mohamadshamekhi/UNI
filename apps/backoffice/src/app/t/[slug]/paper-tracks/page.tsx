@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Route } from "lucide-react";
+import { Pencil, Plus, Route, UserCog } from "lucide-react";
 import { useState } from "react";
 import { api } from "@uni/shared/api";
 import { toFaDigits } from "@uni/shared/format";
@@ -13,7 +13,7 @@ import { Checkbox, Field, Input, Select, Textarea } from "@uni/shared/ui/field";
 import { PageHeader } from "@uni/shared/ui/layout";
 import { EmptyState, QueryView } from "@uni/shared/ui/states";
 import { useToast } from "@uni/shared/ui/toast";
-import type { PaperTrack, ReviewMode } from "@uni/shared/types";
+import type { PaperTrack, ReviewMode, TrackManager } from "@uni/shared/types";
 import { DEFAULT_FILE_RULES, FileRulesEditor } from "@/components/papers/file-rules-editor";
 import { useSlug } from "@/lib/hooks";
 
@@ -23,13 +23,14 @@ const EMPTY = { nameFa: "", description: "", reviewMode: "double_blind" as Revie
 export default function PaperTracksPage() {
   const slug = useSlug();
   const q = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }) });
+  const managers = useQuery({ queryKey: ["paper-track-managers", slug], queryFn: () => api<TrackManager[]>("/v1/admin/paper-tracks/managers", { tenant: slug }) });
   const [editing, setEditing] = useState<PaperTrack | "new" | null>(null);
   return (
     <>
       <PageHeader
         eyebrow="پژوهش"
         title="روندهای ارسال مقاله"
-        description="حالت داوری هر روند هنگام ارسال روی مقاله قفل می‌شود؛ تغییر آن فقط بر مقاله‌های بعدی اثر دارد."
+        description="حالت داوری هر روند هنگام ارسال روی مقاله قفل می‌شود؛ تغییر آن فقط بر مقاله‌های بعدی اثر دارد. مدیر محور را از صفحه‌ی عضو، با افزودن نقش در دامنه‌ی «یک محور مقاله» تعیین کنید."
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus aria-hidden className="size-4" />
@@ -57,6 +58,13 @@ export default function PaperTracksPage() {
                   {t.fileRules.maxMb ? ` تا ${toFaDigits(String(t.fileRules.maxMb))} مگابایت` : ""}
                   {t.fileRules.extras.length > 0 && ` · فایل‌های همراه: ${t.fileRules.extras.map((x) => x.label + (x.required ? "" : " (اختیاری)")).join("، ")}`}
                 </p>
+                <div className="flex items-start gap-2 text-sm">
+                  <UserCog aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <span>
+                    مدیر محور:{" "}
+                    {managers.data?.filter((m) => m.trackId === t.id).map((m) => m.fullName).join("، ") || <span className="text-muted-foreground">ندارد (مدیران کل همه محورها را می‌بینند)</span>}
+                  </span>
+                </div>
                 <Button size="sm" variant="secondary" className="self-start" onClick={() => setEditing(t)}>
                   <Pencil aria-hidden className="size-4" />
                   ویرایش

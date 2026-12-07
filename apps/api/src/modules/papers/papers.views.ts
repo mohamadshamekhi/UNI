@@ -194,9 +194,9 @@ export class PaperViews {
 
   /** The review manager's view: everything, including identities and confidential comments. */
   async manager(paperId: string) {
-    if (!(await this.papers.isManager())) throw new AppError('NOT_FOUND');
     return this.db.run(async (tx) => {
       const p = await this.papers.load(tx, paperId);
+      if (!(await this.papers.isManager(p.trackId))) throw new AppError('NOT_FOUND');
       const tz = await this.timeZone(tx, p.tenantId);
       if (p.status === 'draft') throw new AppError('NOT_FOUND');
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));

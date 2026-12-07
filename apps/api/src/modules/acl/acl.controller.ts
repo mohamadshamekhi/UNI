@@ -32,7 +32,7 @@ class CopyBody {
 class AssignmentBody {
   @IsUUID() membershipId: string;
   @IsUUID() roleId: string;
-  @IsIn(['tenant', 'unit', 'unit_tree', 'case']) scopeType: ScopeType;
+  @IsIn(['tenant', 'unit', 'unit_tree', 'case', 'paper_track']) scopeType: ScopeType;
   @ValidateIf((o: AssignmentBody) => o.scopeType !== 'tenant') @IsUUID() scopeId?: string;
   @IsOptional() @Type(() => Date) @IsDate() validFrom?: Date;
   @IsOptional() @Type(() => Date) @IsDate() validTo?: Date;

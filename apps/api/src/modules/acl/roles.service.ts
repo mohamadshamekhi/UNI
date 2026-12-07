@@ -208,6 +208,10 @@ export class RolesService implements OnApplicationBootstrap {
       const [u] = await tx.select({ id: orgUnits.id }).from(orgUnits).where(and(eq(orgUnits.id, scopeId), eq(orgUnits.status, 'active')));
       if (!u) throw new AppError('SCOPE_INVALID');
     }
+    if (scopeType === 'paper_track') {
+      const r = await tx.execute(sql`select 1 from paper_tracks where id = ${scopeId}`);
+      if (!r.rows.length) throw new AppError('SCOPE_INVALID');
+    }
     // 'case' scopes are validated by the owning module when it grants them (phase 2+)
   }
 

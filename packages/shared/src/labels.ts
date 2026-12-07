@@ -32,6 +32,7 @@ export const SCOPE_TYPE: Record<ScopeType, string> = {
   unit: "فقط این واحد",
   unit_tree: "واحد و زیرمجموعه‌ها",
   case: "یک پرونده",
+  paper_track: "یک محور مقاله",
 };
 
 export const MODULES: Record<string, string> = {

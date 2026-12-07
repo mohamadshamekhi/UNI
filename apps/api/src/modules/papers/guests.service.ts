@@ -45,13 +45,13 @@ export class GuestsService {
 
   /** Manager invites a guest for the current round; returns the link to share as well. */
   async invite(paperId: string, input: { fullName: string; mobile?: string; email?: string; dueDays?: number; expiresDays?: number }) {
-    if (!(await this.papers.isManager())) throw new AppError('FORBIDDEN');
     const ctx = requestContext.get();
     const mobile = input.mobile ? normalizeMobile(input.mobile) : null;
     if (input.mobile && !mobile) throw new AppError('VALIDATION_FAILED', { field: 'mobile' });
     const token = randomToken(24);
     const result = await this.db.run(async (tx) => {
       const p = await this.papers.load(tx, paperId);
+      if (!(await this.papers.isManager(p.trackId))) throw new AppError('FORBIDDEN');
       if (!['under_review', 'revised', 'reviews_done'].includes(p.status)) throw new AppError('INVALID_STATE_TRANSITION', { status: p.status });
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const dueDays = input.dueDays ?? track!.reviewerDays;
@@ -84,7 +84,7 @@ export class GuestsService {
 
   /** New one-time link (e.g. the guest changed device); the old one stops working. */
   async reissue(guestId: string) {
-    if (!(await this.papers.isManager())) throw new AppError('FORBIDDEN');
+    await this.assertGuestManager(guestId);
     const token = randomToken(24);
     const [guest] = await this.db.run((tx) => tx.select().from(paperGuests).where(eq(paperGuests.id, guestId)).limit(1));
     if (!guest || guest.revokedAt) throw new AppError('NOT_FOUND');
@@ -94,8 +94,16 @@ export class GuestsService {
     return { inviteUrl: this.link(token) };
   }
 
+  /** The guest's paper must be in a track the caller manages. */
+  private async assertGuestManager(guestId: string) {
+    const [r] = await this.db.run((tx) =>
+      tx.select({ trackId: papers.trackId }).from(paperReviews).innerJoin(papers, eq(papers.id, paperReviews.paperId)).where(eq(paperReviews.guestId, guestId)).limit(1),
+    );
+    if (r ? !(await this.papers.isManager(r.trackId)) : !(await this.papers.isManager())) throw new AppError('FORBIDDEN');
+  }
+
   async revoke(guestId: string, reason: string) {
-    if (!(await this.papers.isManager())) throw new AppError('FORBIDDEN');
+    await this.assertGuestManager(guestId);
     const [g] = await this.db.run((tx) => tx.update(paperGuests).set({ revokedAt: new Date() }).where(eq(paperGuests.id, guestId)).returning());
     if (!g) throw new AppError('NOT_FOUND');
     await this.audit.record({ action: 'paper.guest.revoked', targetType: 'paper_guest', targetId: guestId, reason });

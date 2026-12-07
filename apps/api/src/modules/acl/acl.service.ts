@@ -18,6 +18,8 @@ export interface Grant {
 export interface ResourceScope {
   unitId?: string | null;
   caseId?: string | null;
+  /** paper track of the resource («مدیر محور») */
+  trackId?: string | null;
 }
 
 export type UnitFilter = { all: true } | { all: false; unitIds: string[]; treePaths: string[]; caseIds: string[] };
@@ -95,6 +97,8 @@ export class AclService {
         return !!resourceUnitPath && !!grant.unitPath && resourceUnitPath.startsWith(grant.unitPath);
       case 'case':
         return !!resource.caseId && grant.scopeId === resource.caseId;
+      case 'paper_track':
+        return !!resource.trackId && grant.scopeId === resource.trackId;
     }
   }
 

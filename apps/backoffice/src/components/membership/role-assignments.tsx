@@ -14,7 +14,7 @@ import { api } from "@uni/shared/api";
 import { fmtDate } from "@uni/shared/format";
 import { useSlug, useUnits } from "@/lib/hooks";
 import { SCOPE_TYPE } from "@uni/shared/labels";
-import type { Assignment, Role, ScopeType } from "@uni/shared/types";
+import type { Assignment, PaperTrack, Role, ScopeType } from "@uni/shared/types";
 
 /** Role + scope + validity window per membership (section 5, «انتساب»). */
 export function RoleAssignments({ membershipId }: { membershipId: string }) {
@@ -22,6 +22,9 @@ export function RoleAssignments({ membershipId }: { membershipId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { byId } = useUnits(slug);
+  // labels for roles assigned on a paper track («مدیر محور»)
+  const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }) });
+  const scopeLabel = (id: string) => byId.get(id)?.label ?? tracks.data?.find((t) => t.id === id)?.nameFa;
   const [adding, setAdding] = useState(false);
   const [revoking, setRevoking] = useState<Assignment | null>(null);
   const key = ["assignments", slug, membershipId];
@@ -50,7 +53,7 @@ export function RoleAssignments({ membershipId }: { membershipId: string }) {
                 <span className="font-medium">{a.roleNameFa}</span>
                 <span className="text-muted-foreground">
                   {SCOPE_TYPE[a.scopeType]}
-                  {a.scopeId && byId.get(a.scopeId) ? `: ${byId.get(a.scopeId)!.label}` : ""}
+                  {a.scopeId && scopeLabel(a.scopeId) ? `: ${scopeLabel(a.scopeId)}` : ""}
                 </span>
                 {a.validTo && <span className="text-xs text-muted-foreground tabular">تا {fmtDate(a.validTo)}</span>}
                 {expired && <Badge tone="warning">منقضی</Badge>}
@@ -83,6 +86,7 @@ function AssignDialog({ open, onClose, membershipId, onDone }: { open: boolean; 
   const toast = useToast();
   const { flat } = useUnits(slug);
   const roles = useQuery({ queryKey: ["roles", slug], queryFn: () => api<Role[]>("/v1/admin/roles", { tenant: slug }), enabled: open });
+  const tracks = useQuery({ queryKey: ["paper-tracks-admin", slug], queryFn: () => api<PaperTrack[]>("/v1/admin/paper-tracks", { tenant: slug }), enabled: open });
   const [roleId, setRoleId] = useState("");
   const [scopeType, setScopeType] = useState<ScopeType>("tenant");
   const [scopeId, setScopeId] = useState("");
@@ -121,14 +125,26 @@ function AssignDialog({ open, onClose, membershipId, onDone }: { open: boolean; 
       </Field>
       <Field label="دامنه" required>
         {(p) => (
-          <Select {...p} value={scopeType} onChange={(e) => setScopeType(e.target.value as ScopeType)}>
-            {(["tenant", "unit_tree", "unit"] as const).map((s) => (
+          <Select {...p} value={scopeType} onChange={(e) => { setScopeType(e.target.value as ScopeType); setScopeId(""); }}>
+            {(["tenant", "unit_tree", "unit", "paper_track"] as const).map((s) => (
               <option key={s} value={s}>{SCOPE_TYPE[s]}</option>
             ))}
           </Select>
         )}
       </Field>
-      {scopeType !== "tenant" && (
+      {scopeType === "paper_track" && (
+        <Field label="محور مقاله" required hint="مدیر محور: دسترسی‌های مقاله‌ی این نقش فقط در همین محور معتبر است.">
+          {(p) => (
+            <Select {...p} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+              <option value="" disabled>انتخاب کنید</option>
+              {tracks.data?.map((t) => (
+                <option key={t.id} value={t.id}>{t.nameFa}</option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {scopeType !== "tenant" && scopeType !== "paper_track" && (
         <Field label="واحد" required>
           {(p) => (
             <Select {...p} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>

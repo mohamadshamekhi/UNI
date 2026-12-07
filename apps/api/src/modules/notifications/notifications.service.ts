@@ -298,8 +298,8 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
   /** Paper events: author, the invited reviewer (members only; guests get their link directly), managers. */
   private async paperContext(event: NotificationEvent, tenantId: string, t: { nameFa: string; slug: string }, timeZone: string, p: Record<string, unknown>): Promise<Context | null> {
     const db = this.db.sys;
-    const res = await db.execute<{ id: string; tracking_code: string | null; title: string; author_user: string; due: Date | null; revision_due_at: Date | null }>(sql`
-      select pa.id, pa.tracking_code, pa.title, m.user_id as author_user, null::timestamptz as due, pa.revision_due_at
+    const res = await db.execute<{ id: string; tracking_code: string | null; title: string; author_user: string; due: Date | null; revision_due_at: Date | null; track_id: string }>(sql`
+      select pa.id, pa.tracking_code, pa.title, m.user_id as author_user, null::timestamptz as due, pa.revision_due_at, pa.track_id
       from papers pa join memberships m on m.id = pa.author_membership_id where pa.id = ${p.paperId as string}`);
     const paper = res.rows[0];
     if (!paper) return null;
@@ -335,13 +335,14 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
       ).rows;
       ctx.recipients.released_reviewers = rows.map((x) => x.user_id);
     }
-    // review managers: everyone holding paper.screen or paper.decide in this tenant
+    // review managers: everyone holding paper.screen or paper.decide in this tenant — track managers only for their own track
     ctx.recipients.managers = (
       await db.execute<{ user_id: string }>(sql`
         select distinct m.user_id from role_assignments ra
         join role_permissions rp on rp.role_id = ra.role_id and rp.permission_code in ('paper.screen', 'paper.decide')
         join memberships m on m.id = ra.membership_id and m.status = 'active'
-        where ra.tenant_id = ${tenantId} and ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_to is null or ra.valid_to > now())`)
+        where ra.tenant_id = ${tenantId} and ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_to is null or ra.valid_to > now())
+          and (ra.scope_type <> 'paper_track' or ra.scope_id = ${paper.track_id})`)
     ).rows.map((x) => x.user_id);
     return ctx;
   }

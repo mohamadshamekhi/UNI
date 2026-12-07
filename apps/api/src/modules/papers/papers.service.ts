@@ -36,6 +36,8 @@ export type ReviewRow = typeof paperReviews.$inferSelect;
 type Audience = 'all' | 'author' | 'reviewers' | 'managers';
 
 const DAY = 86_400_000;
+const PAPER_PERMS = ['paper.screen', 'paper.decide', 'paper.assign_reviewer'] as const;
+type PaperPerm = (typeof PAPER_PERMS)[number];
 const FINAL: PaperStatus[] = ['accepted', 'accepted_conditional', 'rejected', 'withdrawn'];
 const ACTIVE_REVIEW = ['invited', 'accepted'] as const;
 export type ScreenDecision = 'send_to_review' | 'request_fix' | 'reject' | 'forward';
@@ -94,10 +96,10 @@ export class PapersService implements OnModuleInit {
     this.files.registerAccessResolver('paper', async (file) => {
       const ctx = requestContext.find();
       if (!ctx?.membershipId) return false;
-      if (await this.isManager()) return true;
       return this.db.run(async (tx) => {
         const [p] = await tx.select().from(papers).where(eq(papers.id, file.linkedId!)).limit(1);
         if (!p) return false;
+        if (await this.isManager(p.trackId)) return true;
         const reviews = await tx
           .select()
           .from(paperReviews)
@@ -120,12 +122,44 @@ export class PapersService implements OnModuleInit {
     return { membershipId: ctx.membershipId, userId: ctx.userId, tenantId: ctx.tenant!.id };
   }
 
-  async isManager() {
-    return (await this.acl.hasAnywhere('paper.screen')) || (await this.acl.hasAnywhere('paper.decide')) || (await this.acl.hasAnywhere('paper.assign_reviewer'));
+  /**
+   * «مدیر محور»: the tracks in which the paper permissions hold. null = every track (a tenant- or
+   * unit-wide grant, as before); otherwise only the tracks the roles were assigned on.
+   */
+  async managedTracks(code?: PaperPerm): Promise<string[] | null> {
+    const grants = (await this.acl.grants()).filter((g) => (code ? g.permission === code : (PAPER_PERMS as readonly string[]).includes(g.permission)));
+    if (grants.some((g) => g.scopeType !== 'paper_track')) return null;
+    return [...new Set(grants.map((g) => g.scopeId!))];
   }
 
-  private async assertPerm(code: 'paper.screen' | 'paper.decide' | 'paper.assign_reviewer') {
-    if (!(await this.acl.hasAnywhere(code))) throw new AppError('FORBIDDEN', { permission: code });
+  /** Manages papers somewhere (menus, lists) or, with a track, papers of that track. */
+  async isManager(trackId?: string) {
+    const tracks = await this.managedTracks();
+    return tracks === null || (trackId ? tracks.includes(trackId) : tracks.length > 0);
+  }
+
+  /** «مدیر محور»: the roles assigned on single tracks, for the tracks page. */
+  async trackManagers() {
+    if (!(await this.isManager())) throw new AppError('FORBIDDEN');
+    return this.db.run(async (tx) =>
+      (
+        await tx.execute<{ assignmentId: string; trackId: string; membershipId: string; fullName: string; roleName: string }>(sql`
+          select ra.id as "assignmentId", ra.scope_id as "trackId", ra.membership_id as "membershipId", u.full_name as "fullName", r.name_fa as "roleName"
+          from role_assignments ra
+          join roles r on r.id = ra.role_id and r.archived_at is null
+          join memberships m on m.id = ra.membership_id and m.status = 'active'
+          join users u on u.id = m.user_id
+          where ra.scope_type = 'paper_track' and ra.revoked_at is null and ra.valid_from <= now() and (ra.valid_to is null or ra.valid_to > now())
+          order by u.full_name`)
+      ).rows,
+    );
+  }
+
+  /** Without a track: the permission must hold for every track (e.g. creating tracks). */
+  private async assertPerm(code: PaperPerm, trackId?: string) {
+    const tracks = await this.managedTracks(code);
+    if (tracks === null) return;
+    if (!trackId || !tracks.includes(trackId)) throw new AppError('FORBIDDEN', { permission: code });
   }
 
   async load(tx: Executor, paperId: string): Promise<PaperRow> {
@@ -177,7 +211,7 @@ export class PapersService implements OnModuleInit {
   }
 
   async updateTrack(id: string, input: Partial<{ nameFa: string; description: string; reviewMode: ReviewMode; maxRounds: number; reviewerDays: number; minReviewers: number; reviewerDownload: boolean; active: boolean; fileRules: unknown }>) {
-    await this.assertPerm('paper.screen');
+    await this.assertPerm('paper.screen', id);
     const { fileRules, ...rest } = input;
     const patch = { ...rest, ...(fileRules !== undefined ? { fileRules: parseFileRules(fileRules) } : {}) };
     // review mode and file rules only affect papers submitted later: sent versions keep what they were sent with (PAP-09)
@@ -435,9 +469,9 @@ export class PapersService implements OnModuleInit {
 
   /** PAP-02: send to review, ask for an initial fix, reject, or hand to another manager. */
   async screen(paperId: string, input: { decision: ScreenDecision; note?: string; revisionDays?: number; managerMembershipId?: string }) {
-    await this.assertPerm('paper.screen');
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
+      await this.assertPerm('paper.screen', p.trackId);
       await this.lock(tx, p, ['submitted', 'revised']);
       const now = new Date();
       let patch: Partial<PaperRow> = {};
@@ -495,9 +529,9 @@ export class PapersService implements OnModuleInit {
 
   /** Members who may review (hold paper.review), with load and conflict hints for this paper. */
   async candidates(paperId: string) {
-    await this.assertPerm('paper.assign_reviewer');
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
+      await this.assertPerm('paper.assign_reviewer', p.trackId);
       const rows = (
         await tx.execute<{ membership_id: string; full_name: string; unit_name: string | null; active: number; done: number }>(sql`
           select m.id as membership_id, u.full_name, ou.name_fa as unit_name,
@@ -534,9 +568,9 @@ export class PapersService implements OnModuleInit {
 
   /** PAP-03/08: invite member reviewers for the current round, each with their own deadline. */
   async assignReviewers(paperId: string, input: { reviewers: { membershipId: string; dueDays?: number }[]; acknowledgeConflicts?: boolean }) {
-    await this.assertPerm('paper.assign_reviewer');
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
+      await this.assertPerm('paper.assign_reviewer', p.trackId);
       await this.lock(tx, p, ['under_review', 'revised', 'reviews_done']);
       const [track] = await tx.select().from(paperTracks).where(eq(paperTracks.id, p.trackId));
       const created: ReviewRow[] = [];
@@ -583,10 +617,10 @@ export class PapersService implements OnModuleInit {
 
   /** PAP-14: release an invitation (e.g. after a decline) so a replacement can be chosen. */
   async cancelReview(reviewId: string, reason: string) {
-    await this.assertPerm('paper.assign_reviewer');
     return this.db.run(async (tx) => {
       const [r] = await tx.select().from(paperReviews).where(eq(paperReviews.id, reviewId)).limit(1);
       if (!r) throw new AppError('NOT_FOUND');
+      await this.assertPerm('paper.assign_reviewer', (await this.load(tx, r.paperId)).trackId);
       if (!(ACTIVE_REVIEW as readonly string[]).includes(r.status)) throw new AppError('INVALID_STATE_TRANSITION');
       await tx.update(paperReviews).set({ status: 'cancelled' }).where(eq(paperReviews.id, r.id));
       const p = await this.load(tx, r.paperId);
@@ -598,9 +632,9 @@ export class PapersService implements OnModuleInit {
 
   /** PAP-06: final decision, or a revision request with a deadline (PAP-07). */
   async decide(paperId: string, input: { decision: Decision; note?: string; revisionDays?: number; presentation?: Presentation }) {
-    await this.assertPerm('paper.decide');
     return this.db.run(async (tx) => {
       const p = await this.load(tx, paperId);
+      await this.assertPerm('paper.decide', p.trackId);
       await this.lock(tx, p, ['under_review', 'reviews_done']);
       const flow = p.eventId ? await this.flowOf(tx, p.eventId) : null;
       if (flow?.presentation && input.decision === 'accept' && !input.presentation) throw new AppError('VALIDATION_FAILED', { field: 'presentation' });
@@ -873,9 +907,10 @@ export class PapersService implements OnModuleInit {
   }
 
   async adminList(q: { status?: PaperStatus; q?: string; eventId?: string; limit: number; offset: number }) {
-    if (!(await this.isManager())) throw new AppError('FORBIDDEN');
+    const tracks = await this.managedTracks();
+    if (tracks !== null && !tracks.length) throw new AppError('FORBIDDEN');
     return this.db.run(async (tx) => {
-      const where = sql`where p.status <> 'draft' ${q.status ? sql`and p.status = ${q.status}` : sql``}
+      const where = sql`where p.status <> 'draft' ${tracks ? sql`and p.track_id in ${sql`(${sql.join(tracks.map((t) => sql`${t}`), sql`, `)})`}` : sql``} ${q.status ? sql`and p.status = ${q.status}` : sql``}
         ${q.q ? sql`and (p.title ilike ${'%' + q.q + '%'} or p.tracking_code ilike ${'%' + q.q + '%'})` : sql``}
         ${q.eventId ? sql`and p.event_id = ${q.eventId}` : sql``}`;
       const items = (

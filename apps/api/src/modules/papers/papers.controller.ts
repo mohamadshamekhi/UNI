@@ -345,6 +345,12 @@ export class PapersController {
     return this.papers.tracks(true);
   }
 
+  /** «مدیر محور»: who manages which track */
+  @Get('admin/paper-tracks/managers')
+  trackManagers() {
+    return this.papers.trackManagers();
+  }
+
   @Post('admin/paper-tracks')
   createTrack(@Body() body: TrackBody) {
     return this.papers.createTrack(body);

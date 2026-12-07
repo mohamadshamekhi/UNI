@@ -32,7 +32,7 @@ export type MembershipStatus =
   | 'ended'
   /** outside author: no membership rights, only their own papers (migration 0014) */
   | 'author';
-export type ScopeType = 'tenant' | 'unit' | 'unit_tree' | 'case';
+export type ScopeType = 'tenant' | 'unit' | 'unit_tree' | 'case' | 'paper_track';
 export type OtpPurpose = 'login' | 'register' | 'reset_password' | 'verify_mobile';
 export type ScanStatus = 'pending' | 'clean' | 'infected' | 'error' | 'skipped';
 

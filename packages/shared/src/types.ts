@@ -3,7 +3,7 @@
 export type TenantStatus = "draft" | "active" | "suspended" | "archived";
 export type MembershipStatus = "draft" | "pending_review" | "needs_revision" | "active" | "rejected" | "suspended" | "ended" | "author";
 export type MembershipKind = "student" | "faculty" | "staff" | "guest";
-export type ScopeType = "tenant" | "unit" | "unit_tree" | "case";
+export type ScopeType = "tenant" | "unit" | "unit_tree" | "case" | "paper_track";
 
 export interface Me {
   id: string;
@@ -380,6 +380,14 @@ export interface PaperFileRules {
   formats: ("pdf" | "docx")[];
   maxMb: number | null;
   extras: PaperExtraFile[];
+}
+/** «مدیر محور»: a role assigned on one track */
+export interface TrackManager {
+  assignmentId: string;
+  trackId: string;
+  membershipId: string;
+  fullName: string;
+  roleName: string;
 }
 export type PaperExtraRef = { key: string; label: string; file: FileRef | null };
 
