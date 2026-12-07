@@ -1002,6 +1002,16 @@ export class EventsService implements OnModuleInit {
       ...(await this.publicExtras(e.id)),
       companions: { enabled: e.companionsEnabled, fee: e.companionFee, max: e.companionMax },
       forum: { enabled: e.forumEnabled, writers: e.forumWriters },
+      /** EVT-16: whether a call of the conference is open right now */
+      hasCalls:
+        (
+          await this.db.sys.execute<{ n: number }>(
+            sql`select count(*)::int as n from event_calls
+                 where event_id = ${e.id} and active
+                   and (opens_at is null or opens_at <= now())
+                   and (closes_at is null or closes_at > now())`,
+          )
+        ).rows[0]!.n > 0,
       /** EVT-15: whether a programme has been published, so the page can offer the link */
       hasProgram: (await this.db.sys.select({ id: eventSessions.id }).from(eventSessions).where(and(eq(eventSessions.eventId, e.id), eq(eventSessions.active, true))).limit(1)).length > 0,
       callForPapers: await this.callInfo(e, ctx.userId ?? null),

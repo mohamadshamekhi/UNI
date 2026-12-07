@@ -749,6 +749,7 @@ export interface EventDetail extends Omit<EventCard, "online" | "callForPapers">
   companions: { enabled: boolean; fee: number; max: number };
   forum: { enabled: boolean; writers: "registered" | "members" };
   hasProgram: boolean;
+  hasCalls: boolean;
   mine: { id: string; status: RegistrationStatus; code: string; attended: boolean; paymentId: string | null } | null;
   feeAmount: number | null;
 }
@@ -1173,4 +1174,77 @@ export interface AcceptedPaperOption {
   title: string;
   presentation: string | null;
   author: string | null;
+}
+
+// ── the calls of a conference: sponsors, booths, workshops, committee (EVT-16) ──
+
+export type EventCallKind = "sponsor" | "booth" | "workshop" | "committee" | "media" | "other";
+export type ApplicationStatus = "submitted" | "needs_fix" | "approved" | "awaiting_payment" | "paid" | "rejected" | "cancelled";
+
+export interface EventCallRow {
+  id: string;
+  eventId: string;
+  kind: EventCallKind;
+  title: string;
+  description: string | null;
+  form: unknown[];
+  feeAmount: number | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  capacity: number | null;
+  asksOrg: boolean;
+  active: boolean;
+  sort: number;
+  open: boolean;
+  count: number;
+  approved: number;
+}
+
+export interface PublicCall {
+  id: string;
+  kind: EventCallKind;
+  title: string;
+  description: string | null;
+  form: unknown[];
+  feeAmount: number | null;
+  closesAt: string | null;
+  asksOrg: boolean;
+  mine: { id: string; status: ApplicationStatus; code: string; note: string | null; paymentId: string | null; amount: number | null } | null;
+}
+
+export interface ApplicationRow {
+  id: string;
+  callId: string;
+  eventId: string;
+  code: string;
+  orgName: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  answers: Record<string, unknown>;
+  status: ApplicationStatus;
+  note: string | null;
+  internalNote: string | null;
+  amount: number | null;
+  paymentRequestId: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  callTitle: string;
+  callKind: EventCallKind;
+  applicant: string | null;
+  mobile: string | null;
+}
+
+export interface MyApplication {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  callTitle: string;
+  callKind: EventCallKind;
+  code: string;
+  status: ApplicationStatus;
+  note: string | null;
+  amount: number | null;
+  paymentId: string | null;
+  createdAt: string;
 }

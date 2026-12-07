@@ -38,7 +38,7 @@ const taskVars = { ...caseVars, stepTitle: { label: 'عنوان مرحله' }, d
 const paperVars = { ...tenant, trackingCode: { label: 'شناسه پیگیری' }, paperTitle: { label: 'عنوان مقاله', sensitive: true }, dueDate: { label: 'مهلت' } };
 
 const newsVars = { ...tenant, postTitle: { label: 'عنوان خبر', sensitive: true }, channelName: { label: 'کانال' } };
-const eventVars = { ...tenant, eventTitle: { label: 'عنوان رویداد' }, eventDate: { label: 'تاریخ رویداد' }, statusLabel: { label: 'وضعیت ثبت‌نام' }, reason: { label: 'دلیل', sensitive: true } };
+const eventVars = { ...tenant, eventTitle: { label: 'عنوان رویداد' }, eventDate: { label: 'تاریخ رویداد' }, statusLabel: { label: 'وضعیت ثبت‌نام' }, callTitle: { label: 'عنوان فراخوان' }, reason: { label: 'دلیل', sensitive: true } };
 
 const payVars = { ...tenant, paymentTitle: { label: 'عنوان پرداخت' }, trackingCode: { label: 'شناسه پیگیری' }, amount: { label: 'مبلغ (ریال)' }, dueDate: { label: 'مهلت' } };
 
@@ -131,6 +131,23 @@ export const CATALOG = {
     templates: {
       inapp: { subject: 'نتیجه ثبت‌نام: {{eventTitle}}', body: 'ثبت‌نام شما در «{{eventTitle}}» {{statusLabel}}.' },
       sms: { body: '{{tenantName}}: ثبت‌نام شما در رویداد «{{eventTitle}}» {{statusLabel}}.' },
+    },
+  },
+  'event.application.submitted': {
+    label: 'ثبت درخواست در فراخوان همایش',
+    critical: false,
+    vars: eventVars,
+    rules: [{ recipient: 'applicant', channels: ['inapp'] }],
+    templates: { inapp: { subject: 'درخواست شما ثبت شد: {{eventTitle}}', body: 'درخواست شما در فراخوان «{{callTitle}}» رویداد «{{eventTitle}}» ثبت شد و در نوبت بررسی است.' } },
+  },
+  'event.application.decided': {
+    label: 'نتیجه بررسی درخواست فراخوان',
+    critical: false,
+    vars: eventVars,
+    rules: [{ recipient: 'applicant', channels: ['inapp', 'sms'] }],
+    templates: {
+      inapp: { subject: 'نتیجه درخواست: {{callTitle}}', body: 'درخواست شما در فراخوان «{{callTitle}}» رویداد «{{eventTitle}}» {{statusLabel}}. {{reason}}' },
+      sms: { body: '{{tenantName}}: درخواست شما در فراخوان «{{callTitle}}» {{statusLabel}}.' },
     },
   },
   'event.promoted': {

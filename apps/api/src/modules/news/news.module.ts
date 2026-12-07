@@ -2,6 +2,7 @@ import { Logger, Module, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs
 import { AclModule } from '../acl/acl.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
+import { CallsService } from './calls.service.js';
 import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
 import { ForumService } from './forum.service.js';
@@ -11,9 +12,9 @@ import { SessionsService } from './sessions.service.js';
 
 @Module({
   imports: [AclModule, FilesModule, PaymentsModule],
-  providers: [NewsService, EventsService, CertificatesService, ForumService, SessionsService],
+  providers: [NewsService, EventsService, CertificatesService, ForumService, SessionsService, CallsService],
   controllers: [NewsFeedController, NewsPublicFilesController, NewsAdminController, EventsController, EventsAdminController],
-  exports: [NewsService, EventsService, CertificatesService, ForumService, SessionsService],
+  exports: [NewsService, EventsService, CertificatesService, ForumService, SessionsService, CallsService],
 })
 export class NewsModule implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('NewsSchedule');

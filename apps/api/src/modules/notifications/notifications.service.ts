@@ -52,6 +52,8 @@ const DIRECT: NotificationEvent[] = [
   'news.published',
   'event.registered',
   'event.registration.decided',
+  'event.application.submitted',
+  'event.application.decided',
   'event.promoted',
   'event.cancelled',
   'event.call.pending',
@@ -61,6 +63,16 @@ const DIRECT: NotificationEvent[] = [
   'payment.cancelled',
   'payment.review',
 ];
+
+const APPLICATION_STATUS: Record<string, string> = {
+  submitted: 'ثبت شد و در نوبت بررسی است',
+  needs_fix: 'برای اصلاح بازگردانده شد',
+  approved: 'تأیید شد',
+  awaiting_payment: 'تأیید شد و در انتظار پرداخت است',
+  paid: 'پرداخت شد',
+  rejected: 'رد شد',
+  cancelled: 'لغو شد',
+};
 
 const REG_STATUS: Record<string, string> = {
   registered: 'قطعی شد',
@@ -395,10 +407,26 @@ export class NotificationsService implements OnModuleInit, OnApplicationBootstra
     const ctx: Context = {
       tenantId,
       timeZone,
-      vars: { tenantName: t.nameFa, eventTitle: ev.title, eventDate: faDate(new Date(ev.starts_at), timeZone), statusLabel: '', reason: (p.reason as string) ?? '' },
+      vars: { tenantName: t.nameFa, eventTitle: ev.title, eventDate: faDate(new Date(ev.starts_at), timeZone), statusLabel: '', callTitle: '', reason: (p.reason as string) ?? '' },
       recipients: {},
-      links: { registrant: `/${t.slug}/events/${ev.id}`, registrants: `/${t.slug}/events/${ev.id}` },
+      links: { registrant: `/${t.slug}/events/${ev.id}`, registrants: `/${t.slug}/events/${ev.id}`, applicant: `/${t.slug}/applications` },
     };
+    // EVT-16: a call of the conference — the applicant hears about their own application
+    if (p.applicationId) {
+      const a = (
+        await db.execute<{ user_id: string; status: string; note: string | null; call_title: string }>(
+          sql`select a.user_id, a.status, a.note, c.title as call_title
+                from event_applications a join event_calls c on c.id = a.call_id
+               where a.id = ${p.applicationId as string}`,
+        )
+      ).rows[0];
+      if (!a) return null;
+      ctx.recipients.applicant = [a.user_id];
+      ctx.vars.callTitle = a.call_title;
+      ctx.vars.statusLabel = APPLICATION_STATUS[a.status] ?? '';
+      if (a.note) ctx.vars.reason = a.note;
+      return ctx;
+    }
     if (event === 'event.call.pending' || event === 'event.call.decided') {
       await this.callRecipients(event, ev.id, ctx, tenantId, t.slug, p);
       return ctx;

@@ -1067,6 +1067,54 @@ export const eventCompanions = pgTable('event_companions', {
   createdAt: createdAt(),
 });
 
+// ── the calls of a conference: sponsors, booths, workshops, the review committee (EVT-16) ──
+
+export type EventCallKind = 'sponsor' | 'booth' | 'workshop' | 'committee' | 'media' | 'other';
+export type ApplicationStatus = 'submitted' | 'needs_fix' | 'approved' | 'awaiting_payment' | 'paid' | 'rejected' | 'cancelled';
+
+export const eventCalls = pgTable('event_calls', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  kind: text('kind').$type<EventCallKind>().notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  form: jsonb('form').$type<unknown[]>().notNull().default([]),
+  feeAmount: bigint('fee_amount', { mode: 'number' }),
+  opensAt: ts('opens_at'),
+  closesAt: ts('closes_at'),
+  capacity: integer('capacity'),
+  asksOrg: boolean('asks_org').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const eventApplications = pgTable('event_applications', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull(),
+  callId: uuid('call_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  membershipId: uuid('membership_id'),
+  code: text('code').notNull(),
+  orgName: text('org_name'),
+  contactName: text('contact_name'),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  answers: jsonb('answers').$type<Record<string, unknown>>().notNull().default({}),
+  status: text('status').$type<ApplicationStatus>().notNull().default('submitted'),
+  note: text('note'),
+  internalNote: text('internal_note'),
+  amount: bigint('amount', { mode: 'number' }),
+  paymentRequestId: uuid('payment_request_id'),
+  decidedBy: uuid('decided_by'),
+  decidedAt: ts('decided_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 // ── the programme: sessions and what happens in them (EVT-15) ─────────────
 
 export type SessionKind = 'ceremony' | 'talk' | 'panel' | 'poster' | 'workshop' | 'break' | 'other';
@@ -1263,7 +1311,7 @@ export const registrationItems = pgTable('registration_items', {
 
 export type PaymentStatus = 'created' | 'pending' | 'succeeded' | 'failed' | 'cancelled' | 'review' | 'refunded';
 export type TransactionStatus = 'started' | 'succeeded' | 'failed' | 'unknown' | 'cancelled';
-export type PaymentRefType = 'case' | 'event_registration' | 'paper' | 'manual';
+export type PaymentRefType = 'case' | 'event_registration' | 'event_application' | 'paper' | 'manual';
 
 const rial = (name: string) => bigint(name, { mode: 'number' });
 

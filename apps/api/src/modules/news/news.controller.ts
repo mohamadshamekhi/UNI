@@ -25,6 +25,8 @@ import type { Audience, EventStatus, NewsStatus, PaperFlow, RegistrationRule } f
 import { FilesService } from '../files/files.service.js';
 import { CertificatesService } from './certificates.service.js';
 import { EventsService } from './events.service.js';
+import type { ApplicationStatus } from '../../database/schema.js';
+import { CallsService } from './calls.service.js';
 import { ForumService } from './forum.service.js';
 import { NewsService, type ChannelRole } from './news.service.js';
 import { SessionsService } from './sessions.service.js';
@@ -242,6 +244,11 @@ class AnswerBody {
 
 class ReportActionBody {
   @IsIn(['kept', 'removed']) action: 'kept' | 'removed';
+}
+
+class ApplicationsQuery {
+  @IsOptional() @IsUUID() callId?: string;
+  @IsOptional() @IsIn(['submitted', 'needs_fix', 'approved', 'awaiting_payment', 'paid', 'rejected', 'cancelled']) status?: ApplicationStatus;
 }
 
 class CertificateIssueBody {
@@ -467,6 +474,7 @@ export class EventsController {
     private readonly certificates: CertificatesService,
     private readonly forum: ForumService,
     private readonly sessions: SessionsService,
+    private readonly calls: CallsService,
   ) {}
 
   @Get('events')
@@ -501,6 +509,30 @@ export class EventsController {
   @Get('events/:id/program')
   program(@Param('id', ParseUUIDPipe) id: string) {
     return this.sessions.program(id);
+  }
+
+  // ── EVT-16: the calls of the conference ──────────────────────────────────
+
+  /** Sponsorship, a booth, a workshop proposal, a seat on the review committee. */
+  @Get('events/:id/calls')
+  eventCalls(@Param('id', ParseUUIDPipe) id: string) {
+    return this.calls.publicCalls(id);
+  }
+
+  @Post('calls/:callId/applications')
+  apply(@Param('callId', ParseUUIDPipe) callId: string, @Body() body: Record<string, unknown>) {
+    return this.calls.apply(callId, body);
+  }
+
+  @Get('me/applications')
+  myApplications() {
+    return this.calls.mine();
+  }
+
+  @Post('applications/:id/cancel')
+  @HttpCode(200)
+  cancelApplication(@Param('id', ParseUUIDPipe) id: string) {
+    return this.calls.cancel(id);
   }
 
   // ── EVT-14: the conference forum ─────────────────────────────────────────
@@ -605,6 +637,7 @@ export class EventsAdminController {
     private readonly certificates: CertificatesService,
     private readonly forum: ForumService,
     private readonly sessions: SessionsService,
+    private readonly calls: CallsService,
   ) {}
 
   @Get('events')
@@ -795,6 +828,39 @@ export class EventsAdminController {
   @Get('events/:id/badges')
   badges(@Param('id', ParseUUIDPipe) id: string) {
     return this.events.badges(id);
+  }
+
+  // ── EVT-16: the calls of the conference and what people sent in ──────────
+
+  @Get('events/:id/calls')
+  callForms(@Param('id', ParseUUIDPipe) id: string) {
+    return this.calls.calls(id);
+  }
+
+  @Post('events/:id/calls')
+  createCall(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.calls.saveCall(id, body);
+  }
+
+  @Patch('events/:id/calls/:callId')
+  updateCall(@Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string, @Body() body: Record<string, unknown>) {
+    return this.calls.saveCall(id, body, callId);
+  }
+
+  @Delete('events/:id/calls/:callId')
+  removeCall(@Param('id', ParseUUIDPipe) id: string, @Param('callId', ParseUUIDPipe) callId: string) {
+    return this.calls.removeCall(id, callId);
+  }
+
+  @Get('events/:id/applications')
+  applications(@Param('id', ParseUUIDPipe) id: string, @Query() q: ApplicationsQuery) {
+    return this.calls.applications(id, q);
+  }
+
+  @Post('applications/:id/decision')
+  @HttpCode(200)
+  decideApplication(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.calls.decide(id, body);
   }
 
   // ── EVT-15: the programme ────────────────────────────────────────────────
