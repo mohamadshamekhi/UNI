@@ -27,7 +27,10 @@ function CasesInner() {
   const offset = Number(sp.get("offset") ?? 0);
   const setParam = (patch: Record<string, string>) => {
     const next = new URLSearchParams(sp);
-    for (const [k, v] of Object.entries(patch)) (v ? next.set(k, v) : next.delete(k));
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
     if (!("offset" in patch)) next.delete("offset");
     router.replace(`?${next.toString()}`);
   };

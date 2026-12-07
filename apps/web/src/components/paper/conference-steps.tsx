@@ -2,6 +2,7 @@
 
 import { Check, CreditCard, FileCheck2, Ticket } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, errorMessage } from "@uni/shared/api";
 import { fmtDate, fmtRial } from "@uni/shared/format";
@@ -16,6 +17,7 @@ import { ManuscriptUpload } from "./manuscript-upload";
  */
 export function ConferenceSteps({ tenant, paperId, c, onChange }: { tenant: string; paperId: string; c: ConferenceInfo; onChange: () => void }) {
   const [file, setFile] = useState<{ id: string; name: string; size: number } | null>(null);
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!c.stage) return null;
@@ -83,7 +85,7 @@ export function ConferenceSteps({ tenant, paperId, c, onChange }: { tenant: stri
           ) : (
             <Button loading={busy} onClick={() => void run(async () => {
               const r = await api<{ paymentId: string }>(`/v1/papers/${paperId}/fee`, { method: "POST", tenant });
-              window.location.assign(`/${tenant}/payments/${r.paymentId}`);
+              router.push(`/${tenant}/payments/${r.paymentId}`);
             })}>
               ایجاد درخواست پرداخت
             </Button>

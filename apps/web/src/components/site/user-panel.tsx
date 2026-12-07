@@ -21,6 +21,8 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 
 export const logout = async (slug: string) => {
   await fetch("/api/auth/logout", { method: "POST" });
+  // a full page load on purpose: it drops every cached query of the signed-out session
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(`/${slug}`);
 };
 

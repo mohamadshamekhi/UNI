@@ -101,10 +101,9 @@ function TrackDialog({ target, onClose }: { target: PaperTrack | "new" | null; o
         // only the editable fields: the API refuses unknown ones (id, tenantId, createdAt)
         const { nameFa, reviewMode, maxRounds, reviewerDays, minReviewers, reviewerDownload, active, fileRules } = v;
         const body = { nameFa, reviewMode, maxRounds, reviewerDays, minReviewers, reviewerDownload, active, fileRules, description: v.description.trim() || undefined };
-        if (target === "new") {
-          const { active: _a, ...create } = body;
-          await api("/v1/admin/paper-tracks", { method: "POST", tenant: slug, body: create });
-        } else await api(`/v1/admin/paper-tracks/${(target as PaperTrack).id}`, { method: "PATCH", tenant: slug, body });
+        // a new track starts active; the flag is only sent when editing
+        if (target === "new") await api("/v1/admin/paper-tracks", { method: "POST", tenant: slug, body: { ...body, active: undefined } });
+        else await api(`/v1/admin/paper-tracks/${(target as PaperTrack).id}`, { method: "PATCH", tenant: slug, body });
         qc.invalidateQueries({ queryKey: ["paper-tracks-admin", slug] });
         toast("روند ذخیره شد.");
       }}

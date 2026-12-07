@@ -164,7 +164,11 @@ function Documents({ files }: { files: FileInfo[] }) {
       if (win) {
         win.opener = null;
         win.location.href = `/api/proxy${url}`;
-      } else window.location.assign(`/api/proxy${url}`);
+      } else {
+        // an API route (file download), not a Next.js page
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign(`/api/proxy${url}`);
+      }
     } catch (e) {
       win?.close();
       setError(errorMessage(e));

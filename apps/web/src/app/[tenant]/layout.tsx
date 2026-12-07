@@ -27,6 +27,8 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
   const session = useSession();
 
   useEffect(() => {
+    // a full page load on purpose: the expired session's cached queries must not survive
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     setUnauthorizedHandler(() => window.location.assign(`/${slug}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
   }, [slug]);
 

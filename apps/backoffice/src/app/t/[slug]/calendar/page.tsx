@@ -38,8 +38,9 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export default function CalendarPage() {
   const slug = useSlug();
   const tenant = useQuery({ queryKey: ["tenant-admin", slug], queryFn: () => api<{ settings: { weekendDays?: number[] } }>("/v1/admin/tenant", { tenant: slug }) });
-  const from = iso(new Date(Date.now() - 30 * 86_400_000));
-  const to = iso(new Date(Date.now() + 400 * 86_400_000));
+  const [now] = useState(() => Date.now());
+  const from = iso(new Date(now - 30 * 86_400_000));
+  const to = iso(new Date(now + 400 * 86_400_000));
   const holidays = useQuery({ queryKey: ["holidays", slug, from], queryFn: () => api<Holiday[]>("/v1/admin/holidays", { tenant: slug, query: { from, to } }) });
 
   return (

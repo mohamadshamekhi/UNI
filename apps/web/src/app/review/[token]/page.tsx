@@ -43,16 +43,19 @@ export default function GuestReviewPage() {
         return null;
       }
     })();
-    if (saved) return setSession(saved);
-    exchange(token)
-      .then((sessionToken) => {
-        try {
-          sessionStorage.setItem(key(token), sessionToken);
-        } catch {
-          /* private mode: keep it in memory only */
-        }
-        setSession(sessionToken);
-      })
+    // a saved session is reused; otherwise the one-time link is exchanged (state is set once it resolves)
+    const sessionToken = saved
+      ? Promise.resolve(saved)
+      : exchange(token).then((t) => {
+          try {
+            sessionStorage.setItem(key(token), t);
+          } catch {
+            /* private mode: keep it in memory only */
+          }
+          return t;
+        });
+    sessionToken
+      .then(setSession)
       .catch((e) => setError(errorMessage(e)));
   }, [token]);
 

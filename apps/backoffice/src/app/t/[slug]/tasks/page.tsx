@@ -26,7 +26,7 @@ export default function TasksPage() {
   });
   // cases the user filed themselves are handled in the portal, not here
   const staffTasks = (q.data ?? []).filter((t) => t.assigneeType !== "applicant");
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   const overdue = staffTasks.filter((t) => t.overdue).length;
   const soon = staffTasks.filter((t) => !t.overdue && t.dueAt && new Date(t.dueAt).getTime() - now < SOON).length;
 

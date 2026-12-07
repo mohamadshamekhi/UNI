@@ -20,7 +20,7 @@ import { DateTimeInput } from "@/components/news/date-time";
 import { RichText } from "@/components/news/rich-text";
 import { uploadFile } from "@/components/news/upload";
 import { FormBuilder } from "@/components/workflow/step-editor";
-import { useCan, useSlug, useUnits } from "@/lib/hooks";
+import { useSlug, useUnits } from "@/lib/hooks";
 import { PageBuilder } from "@/components/events/page-builder";
 import { Certificates } from "@/components/events/certificates";
 import { Calls } from "@/components/events/calls";

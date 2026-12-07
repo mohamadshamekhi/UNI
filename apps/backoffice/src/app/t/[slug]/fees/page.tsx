@@ -34,7 +34,7 @@ export default function FeesPage() {
   const slug = useSlug();
   const q = useQuery({ queryKey: ["fees", slug], queryFn: () => api<Fee[]>("/v1/admin/fees", { tenant: slug }) });
   const [editing, setEditing] = useState<Partial<Fee> | null>(null);
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   // the version in force per service: latest effective date that has passed
   const current = new Map<string, string>();
   for (const f of [...(q.data ?? [])].sort((a, b) => +new Date(b.effectiveFrom) - +new Date(a.effectiveFrom))) {

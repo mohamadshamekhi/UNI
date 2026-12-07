@@ -200,7 +200,7 @@ function Sessions() {
     <Card
       title="نشست‌های فعال"
       actions={
-        <Button size="sm" variant="ghost" className="text-danger" onClick={async () => { await api("/v1/auth/logout-all", { method: "POST" }); window.location.assign("/login"); }}>
+        <Button size="sm" variant="ghost" className="text-danger" onClick={() => void logoutAll()}>
           خروج از همه دستگاه‌ها
         </Button>
       }
@@ -226,4 +226,11 @@ function Sessions() {
       </QueryView>
     </Card>
   );
+}
+
+async function logoutAll() {
+  await api("/v1/auth/logout-all", { method: "POST" });
+  // a full page load on purpose: it drops every cached query of the signed-out session
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/login");
 }

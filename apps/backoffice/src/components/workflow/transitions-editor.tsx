@@ -129,7 +129,7 @@ export function TransitionsEditor({
         <summary className="cursor-pointer font-semibold text-foreground">راهنمای شرط‌ها</summary>
         <p className="mt-2">
           از <code dir="ltr">data.x</code> (اطلاعات درخواست)، <code dir="ltr">case.internal.x</code> (فیلدهای داخلی) و <code dir="ltr">case.decisions.step_id</code> (آخرین اقدام هر مرحله؛ خط تیره به زیرخط تبدیل می‌شود) استفاده کنید.
-          عملگرها: <code dir="ltr">== != &lt; &lt;= &gt; &gt;= &amp;&amp; || ! in</code>. مثال: <code dir="ltr">data.degree in ['phd', 'msc'] &amp;&amp; !case.internal.urgent</code>
+          عملگرها: <code dir="ltr">== != &lt; &lt;= &gt; &gt;= &amp;&amp; || ! in</code>. مثال: <code dir="ltr">{"data.degree in ['phd', 'msc'] && !case.internal.urgent"}</code>
         </p>
       </details>
     </div>
