@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { JOURNEY_TIMEOUT, pause, say, signIn, type } from "./human";
 import { ADMIN, BACKOFFICE, forceOtp, KNOWN_CODE, PNG, TENANT, uniqueMobile, WEB } from "./support";
 
 /**
@@ -10,11 +11,8 @@ import { ADMIN, BACKOFFICE, forceOtp, KNOWN_CODE, PNG, TENANT, uniqueMobile, WEB
  * Watch it:  E2E_HUMAN=1 pnpm test:e2e --headed tests/zero-to-hundred.spec.ts
  * E2E_HUMAN=1 types letter by letter and pauses between steps; a caption on each page says what is happening.
  */
-const HUMAN = process.env.E2E_HUMAN === "1";
-const TYPE_MS = HUMAN ? 110 : 0;
-const PAUSE_MS = HUMAN ? 1_400 : 0;
 
-test.describe.configure({ mode: "serial", timeout: HUMAN ? 600_000 : 120_000 });
+test.describe.configure({ mode: "serial", timeout: JOURNEY_TIMEOUT });
 
 test.describe("zero to hundred", () => {
   const universityName = "دانشگاه تهران";
@@ -22,39 +20,6 @@ test.describe("zero to hundred", () => {
   const student = { mobile: "", name: "سارا رحیمی", password: "Student#E2e2026" };
   const eventTitle = "کارگاه هوش مصنوعی کاربردی";
   let caseId = "";
-
-  // ---- helpers: a visible caption, human typing and pauses ----
-  async function say(page: Page, text: string) {
-    await page.evaluate((t) => {
-      let el = document.getElementById("e2e-caption");
-      if (!el) {
-        el = document.createElement("div");
-        el.id = "e2e-caption";
-        el.setAttribute("aria-hidden", "true");
-        el.style.cssText =
-          "position:fixed;inset-inline:0;bottom:16px;margin:auto;width:fit-content;max-width:90vw;z-index:2147483647;padding:10px 18px;border-radius:999px;background:#111827e6;color:#fff;font:600 15px/1.6 Vazirmatn,Tahoma,sans-serif;direction:rtl;box-shadow:0 8px 24px #0005;pointer-events:none";
-        document.body.appendChild(el);
-      }
-      el.textContent = t;
-    }, text);
-    if (PAUSE_MS) await page.waitForTimeout(PAUSE_MS);
-  }
-  async function type(field: Locator, text: string) {
-    await field.click();
-    await field.fill("");
-    if (TYPE_MS) await field.pressSequentially(text, { delay: TYPE_MS });
-    else await field.fill(text);
-  }
-  const pause = (page: Page, ms = PAUSE_MS) => (ms ? page.waitForTimeout(ms) : Promise.resolve());
-
-  async function signIn(page: Page, app: "web" | "panel", mobile: string, password: string, who: string) {
-    await page.goto(app === "web" ? `${WEB}/${TENANT}/login` : `${BACKOFFICE}/login`);
-    await say(page, `ورود ${who}`);
-    await type(page.getByRole("textbox", { name: "شماره موبایل یا ایمیل", exact: true }), mobile);
-    await type(page.getByRole("textbox", { name: "رمز عبور", exact: true }), password);
-    await page.getByRole("button", { name: "ورود", exact: true }).click();
-    await page.waitForURL((u) => !u.pathname.endsWith("/login"));
-  }
 
   test("۱. مدیر کل سامانه دانشگاه را می‌سازد و مدیرش را معرفی می‌کند", async ({ page }) => {
     await signIn(page, "panel", ADMIN.mobile, ADMIN.password, "مدیر کل سامانه به پنل");
