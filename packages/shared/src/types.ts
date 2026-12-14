@@ -403,7 +403,7 @@ interface PaperBase {
   id: string;
   trackingCode: string | null;
   title: string;
-  abstract: string | null;
+  "abstract": string | null; // quoted: tree-sitter-typescript misreads a bare `abstract` key as the modifier
   keywords: string[];
   degree: string;
   field: string | null;
@@ -449,7 +449,7 @@ export interface ReviewerPaperView {
   };
   paper: {
     title: string;
-    abstract: string | null;
+    "abstract": string | null;
     keywords: string[];
     degree: string;
     field: string | null;

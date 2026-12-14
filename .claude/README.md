@@ -30,7 +30,7 @@ General code review: the built-in `/code-review`.
 | `/ui-page` | portal/panel page with the shared kit (loads `ui-ux-pro-max`) | app typecheck + lint, preview with demo data, UI reviewer |
 | `/debug-api` | reproduce an API bug as a failing vitest case, then fix | the test file, api typecheck, full api suite |
 
-## Hooks — `.claude/hooks/` (Node, no dependencies; wired in `settings.json`)
+## Hooks — `.claude/hooks/` (Node, no dependencies, plus one sh wrapper for Graphify; wired in `settings.json`)
 
 | Script | Event | Blocks | Asks | Notes |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@ General code review: the built-in `/code-review`.
 | `post-edit.mjs` | PostToolUse · Edit/Write/MultiEdit | — | — | ESLint on the one edited file in `apps/web` / `apps/backoffice` (exit 2 → Claude fixes); records the edit time for source files |
 | `post-bash.mjs` | PostToolUse · Bash | — | — | records when typecheck/lint/test/vitest/eslint/playwright last ran |
 | `stop.mjs` | Stop | — | — | if source changed after the last validation, reminds once per change (`decision: block` once, never while `stop_hook_active`) |
+| `graphify.sh` | PreToolUse · Bash/Grep/Read/Glob, SessionStart · compact, Stop | — | — | Graphify (`AGENTS.md`): nudges searches and file reads toward the code graph (`search`/`read`/`compact`) and rebuilds the graph in the background after each turn (`update`). Does nothing when `graphify` is not installed |
 
 State for the Stop reminder lives in `$TMPDIR/uni-claude-hooks/<session>.json`.
 

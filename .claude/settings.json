@@ -85,7 +85,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "graphify hook-guard search",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify.sh search",
             "timeout": 10
           }
         ]
@@ -95,7 +95,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "graphify hook-guard read",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify.sh read",
             "timeout": 10
           }
         ]
@@ -130,6 +130,11 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop.mjs",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify.sh update",
+            "timeout": 10
           }
         ]
       }
@@ -140,7 +145,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "graphify hook-guard compact",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify.sh compact",
             "timeout": 10
           }
         ]
