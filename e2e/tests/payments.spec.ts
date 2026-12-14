@@ -79,7 +79,7 @@ test.describe.serial("paid event and reconciliation (phase 6 gate)", () => {
     // confirmation arrives through the outbox worker: reload until it has run
     await expect(async () => {
       await page.goto(`${WEB}/${TENANT}/events/${eventId}`);
-      await expect(page.getByText("ثبت‌نام قطعی")).toBeVisible({ timeout: 3_000 });
+      await expect(page.locator("#register").getByText("ثبت‌نام قطعی")).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 45_000 });
   });
 

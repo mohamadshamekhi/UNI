@@ -94,7 +94,7 @@ test.describe.serial("news audience and event registration (phase 5 gate)", () =
     await page.getByRole("link", { name: new RegExp(eventTitle) }).click();
     await page.getByRole("combobox", { name: "سطح آشنایی" }).selectOption("advanced");
     await page.getByRole("button", { name: "ثبت‌نام", exact: true }).click();
-    await expect(page.getByText("ثبت‌نام قطعی")).toBeVisible();
+    await expect(page.locator("#register").getByText("ثبت‌نام قطعی")).toBeVisible();
     await expect(page.getByText(/کد ثبت‌نام/)).toBeVisible();
     await page.goto(`${WEB}/${TENANT}/events/mine`);
     await expect(page.getByText(eventTitle)).toBeVisible();
