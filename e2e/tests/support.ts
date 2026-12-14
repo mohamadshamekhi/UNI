@@ -19,7 +19,18 @@ function apiEnv(): Record<string, string> {
 export const WEB = process.env.E2E_WEB_URL ?? "http://localhost:3000";
 export const BACKOFFICE = process.env.E2E_BACKOFFICE_URL ?? "http://localhost:3001";
 export const TENANT = process.env.E2E_TENANT ?? "ut";
-export const ADMIN = { mobile: process.env.E2E_ADMIN_MOBILE ?? "09120000000", password: process.env.E2E_ADMIN_PASSWORD ?? "ChangeMe!12345" };
+/** The platform admin seeded by `db:seed` (SEED_PLATFORM_ADMIN_* of the local API), unless overridden. */
+const seeded = (() => {
+  try {
+    return apiEnv();
+  } catch {
+    return {} as Record<string, string>;
+  }
+})();
+export const ADMIN = {
+  mobile: process.env.E2E_ADMIN_MOBILE ?? seeded.SEED_PLATFORM_ADMIN_MOBILE ?? "09120000000",
+  password: process.env.E2E_ADMIN_PASSWORD ?? seeded.SEED_PLATFORM_ADMIN_PASSWORD ?? "ChangeMe!12345",
+};
 export const KNOWN_CODE = "123456";
 
 export const uniqueMobile = () => `0912${String(Date.now()).slice(-7)}`;
